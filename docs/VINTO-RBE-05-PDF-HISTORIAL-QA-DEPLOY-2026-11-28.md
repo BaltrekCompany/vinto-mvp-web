@@ -88,3 +88,11 @@ Raíz `/api/reports/rewinding-export`. Las consultas y mutaciones RBE-03 de sele
 > **Rollback.** Ante un NO-GO, conserva los registros y artefactos. Si el release ya está activo, ejecuta `rollback.sh version <sha-anterior>` de acuerdo con el procedimiento autorizado, verifica `current` y repite health y pruebas críticas. Conserva 0032 y sus filas. Una restauración sobre producción requiere autorización independiente, evaluación de escrituras posteriores y reconciliación.
 >
 > Entrega una decisión GO/NO-GO con evidencia de cada prueba, release y SHA, respaldo y restauración, migraciones, permisos, hash descargado y verificación visual. Identifica cualquier QA que quede sin ejecutar y el motivo concreto.
+
+## RBE-05-CI-01 · Regresión E1-08
+
+El primer resultado del HEAD 425c31c detectó 25 resultados adicionales frente al baseline pre-E1. Se identificaron dependencias pytest ausentes, una base de pruebas que no estaba preparada para las suites que usan TEST_DATABASE_URL, listas históricas de consumidores y políticas desactualizadas, y escenarios de Calidad que reutilizaban la misma bobina y formulario. Las correcciones mantienen el rechazo de duplicados y usan bobinas independientes para escenarios independientes. Las carreras distinguen el conflicto de negocio del interbloqueo.
+
+Se ejecutaron las suites modificadas en PostgreSQL desechable y las dos suites FOFF con pytest. El ensayo amplio local procesó 2.508 pruebas y terminó con dos resultados nuevos y 22 skips. El entorno local carece de las condiciones de nombre y roles que esperan esas pruebas, por lo que ese resultado queda NO-GO. El estado final se determina con el workflow E1-08 del HEAD vigente, sin ampliar el baseline ni modificar sus umbrales.
+
+Claude Code debe usar exclusivamente un candidato cuyo HEAD tenga E1-08, RBE-04, RBE-05, Calidad Offline y FOFF-02 aprobados. La página 6 original sigue pendiente de cotejo.

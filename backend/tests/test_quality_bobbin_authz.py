@@ -201,8 +201,9 @@ class OffAndObserveTests(GateCase):
         bobbin = await self.bobbin()
         with mode("observe"), self.assertLogs("vinto.authz", level="INFO") as logs:
             _, observed = await self.submit(bobbin)
+        other = await self.bobbin()
         with mode("off"):
-            _, plain = await self.submit(bobbin)
+            _, plain = await self.submit(other)
         self.assertEqual((observed.status, plain.status, set(observed.json())), (201, 201, set(plain.json())))
         self.assertTrue(any("operation=quality_bobbin_capture outcome=allowed reason=ALLOWED" in m for m in logs.output))
 
@@ -612,6 +613,8 @@ class LockingTests(GateCase):
                             outcomes.append("created" if result.created else "retry")
                         except AuthorizationDenied:
                             outcomes.append("denied")
+                        except quality.QualityBobbinFormAlreadySubmittedError:
+                            outcomes.append("duplicate")
             except BaseException as error:  # noqa: BLE001 — un deadlock o AuthorizationUnavailable aparece aquí
                 errors.append(repr(error))
             finally:
@@ -702,6 +705,7 @@ class CoexistenceTests(GateCase):
             _, assignment = await self.assignment()
             self.assertEqual((await self.post(self.payload(assignment))).status, 403)  # F3 en enforce
             self.assertEqual((await self.submit(bobbin))[1].status, 201)  # Calidad por bobina sigue en off
+        bobbin = await self.bobbin()
         with patch.object(settings, "authz_central_captures_mode", "enforce"), mode("off"):
             _, assignment = await self.assignment()
             central = await call("POST", "/api/captures", json_body={"capture_id": str(uuid4()), "form_code": "VINTO-P1-06", "assignment_id": assignment["id"], "device_key": str(uuid4()),
