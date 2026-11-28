@@ -540,10 +540,12 @@ class P124Tests(q2.BobbinBase):
     async def test_crepado_keeps_its_key_type_and_requirement_and_accepts_any_decimal(self):
         _, bobbin = await self.bobbin("MP1")
         for crepado in ("12.5", "0", "250", "-3", "99.99"):
+            _, bobbin = await self.bobbin("MP1")
             reply = await self.submit(bobbin["id"], self.body_of(self.manual_values(crepado=crepado)))
             self.assertEqual(reply.status, 201, (crepado, reply.text))
             capture = reply.json()["capture"]
             self.assertEqual((capture["form"]["version_number"], capture["values"]["crepado"]), (4, crepado), "se guarda tal como se digitó: sin rango, conversión ni normalización")
+        _, bobbin = await self.bobbin("MP1")
         for bad in ("abc", "", None):
             self.assertEqual((await self.submit(bobbin["id"], self.body_of(self.manual_values(crepado=bad)))).status, 422, repr(bad))
         values = self.manual_values()
@@ -559,7 +561,9 @@ class P124Tests(q2.BobbinBase):
         self.assertEqual((capture["form"]["version_number"], capture["values"]["crepado"]), (3, "14.2"), "el dato histórico se conserva sin transformar")
         got = await self.read(f"/api/quality/captures/{capture['id']}")
         self.assertEqual((got.status, got.json()["values"]["crepado"]), (200, "14.2"))
-        new = await self.submit(bobbin["id"], self.body_of(self.manual_values(crepado="14.2")))
+        _, current = await self.bobbin("MP1")
+        new = await self.submit(current["id"], self.body_of(self.manual_values(crepado="14.2")))
+        self.assertEqual(new.status, 201, new.text)
         self.assertEqual(new.json()["capture"]["form"]["version_number"], 4)
         self.assertEqual(self.scalar("SELECT label FROM vinto_config.field_definition WHERE form_version_id = %s AND key = 'crepado'", (self.v3,)), "Crepado", "la versión 3 conserva su etiqueta")
         self.assertEqual(self.scalar("SELECT label FROM vinto_config.field_definition WHERE form_version_id = %s AND key = 'crepado'", (self.v4,)), "Crepado (%)")
