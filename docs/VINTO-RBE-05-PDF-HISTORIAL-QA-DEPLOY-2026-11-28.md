@@ -96,3 +96,13 @@ El primer resultado del HEAD 425c31c detectó 25 resultados adicionales frente a
 Se ejecutaron las suites modificadas en PostgreSQL desechable y las dos suites FOFF con pytest. El ensayo amplio local procesó 2.508 pruebas y terminó con dos resultados nuevos y 22 skips. El entorno local carece de las condiciones de nombre y roles que esperan esas pruebas, por lo que ese resultado queda NO-GO. El estado final se determina con el workflow E1-08 del HEAD vigente, sin ampliar el baseline ni modificar sus umbrales.
 
 Claude Code debe usar exclusivamente un candidato cuyo HEAD tenga E1-08, RBE-04, RBE-05, Calidad Offline y FOFF-02 aprobados. La página 6 original sigue pendiente de cotejo.
+
+### Resultado verificado del correctivo
+
+El candidato funcional `070a4630e97ad1a01ecab3742a049fbbf6a860d2` completó 17 workflows con éxito. [E1-08](https://github.com/BaltrekCompany/vinto-mvp-web/actions/runs/46179217601) ejecutó 2.508 pruebas y reportó cero FAIL/ERROR adicionales frente a la línea base, con dos FAIL y dos ERROR históricos y seis skips. El sexto skip corresponde a la excepción específica auditada por el gate. El resultado es diferencial y conserva la visibilidad de los fallos históricos.
+
+[Calidad Offline](https://github.com/BaltrekCompany/vinto-mvp-web/actions/runs/46179217656), [FOFF-02](https://github.com/BaltrekCompany/vinto-mvp-web/actions/runs/46179217495), [RBE-04](https://github.com/BaltrekCompany/vinto-mvp-web/actions/runs/46179217594) y [RBE-05](https://github.com/BaltrekCompany/vinto-mvp-web/actions/runs/46179217520) aprobaron en ese SHA. El [artefacto RBE-05](https://github.com/BaltrekCompany/vinto-mvp-web/actions/runs/46179217520/artifacts/15276932710) se descargó y su manifiesto SHA-256 verificó todos los archivos.
+
+La prueba de guarda compara ahora el nombre configurado con el nombre que devuelve PostgreSQL y comprueba la regla `*_test`, permitiendo `vinto_ci_test`. Los cambios alcanzan el workflow E1-08 y las suites de autorización, garantías de base de pruebas, Calidad, versiones de formularios y carreras de revocación. Las versiones históricas y los casos de idempotencia siguen comprobándose.
+
+El commit de documentación que contiene este resultado tiene el mismo árbol funcional que el candidato probado. Antes de cualquier despliegue se debe verificar el HEAD del PR, la equivalencia del árbol funcional, todos sus checks vigentes y la autorización expresa. El cotejo visual con la página 6 original continúa pendiente.
