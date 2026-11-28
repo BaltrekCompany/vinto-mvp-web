@@ -46,6 +46,9 @@ class RewindingExportPDFTests(unittest.TestCase):
                     text = page.extract_text()
                     self.assertIn(pdf_renderer.TITLE, text)
                     self.assertIn("Cría A", text)
+                    self.assertIn("VINTO", text)
+                    self.assertIn("PRODUCCIÓN DIGITAL", text)
+                    self.assertIn("N.º / kg", text)
                     self.assertIn(f"Página {index} de {expected}", text)
                     self.assertEqual("Observaciones generales" in text, index == expected)
                     self.assertEqual(text.count("MADRE-"), min(count - (index - 1) * 20, 20))
@@ -70,7 +73,7 @@ class RewindingExportPDFTests(unittest.TestCase):
         snapshot["packages"][0]["cuts"] = None
         data, _ = pdf_renderer.render_pdf(snapshot)
         text = PdfReader(BytesIO(data)).pages[0].extract_text()
-        self.assertNotIn("Observaciones generales", text)
+        self.assertIn("Observaciones generales", text)
         self.assertNotIn("None", text)
         self.assertIn("Formato: 120.00", text)
 

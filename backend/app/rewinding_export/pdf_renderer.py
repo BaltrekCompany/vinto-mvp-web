@@ -76,15 +76,23 @@ def _row(values, widths, size=8, font=FONT, min_height=24):
     return cells, max(min_height, 6 + max(map(len, cells)) * (size + 2))
 
 
-def _draw_row(canvas, top, row, widths, size=8, font=FONT):
+def _draw_row(canvas, top, row, widths, size=8, font=FONT, *, dark=False, centered=False, shade=False):
     cells, height = row
     x = MARGIN
     canvas.setFont(font, size)
     for width, lines in zip(widths, cells, strict=True):
-        canvas.rect(x, top - height, width, height)
+        canvas.setFillColorRGB(*( (0.16, 0.16, 0.16) if dark else (0.94, 0.94, 0.94) if shade else (1, 1, 1)))
+        canvas.rect(x, top - height, width, height, fill=1, stroke=1)
+        canvas.setFillColorRGB(*( (1, 1, 1) if dark else (0, 0, 0)))
+        text_top = top - (height - len(lines) * (size + 2)) / 2 - size
         for index, line in enumerate(lines):
-            canvas.drawString(x + 3, top - 3 - size - index * (size + 2), line)
+            y = text_top - index * (size + 2)
+            if centered:
+                canvas.drawCentredString(x + width / 2, y, line)
+            else:
+                canvas.drawString(x + 3, y, line)
         x += width
+    canvas.setFillColorRGB(0, 0, 0)
     return top - height
 
 
@@ -114,8 +122,8 @@ def render_pdf(snapshot: dict) -> tuple[bytes, int]:
             (f'PV: {snapshot["pv_reference"]}', f'Destino: {snapshot["destination"]}'),
         )
     ]
-    table_header = _row(COLUMNS, WIDTHS, size=7, font=BOLD, min_height=25)
-    header_top = HEIGHT - 48
+    table_header = _row(tuple(f"{label}\nN.º / kg" if label.startswith("Cría ") else label for label in COLUMNS), WIDTHS, size=7, font=BOLD, min_height=25)
+    header_top = HEIGHT - 91
     table_top = header_top - sum(row[1] for row in header_rows) - 8
     first_row_top = table_top - table_header[1]
     pages = [{"rows": [], "notes": []}]
@@ -134,45 +142,72 @@ def render_pdf(snapshot: dict) -> tuple[bytes, int]:
         raise PDFLayoutError("El PDF requiere al menos un paquete")
 
     observations = snapshot["observations"]
-    if observations:
-        note_lines = _lines(observations, WIDTH - 2 * MARGIN, 9, FONT)
-        if remaining < 34:
+    # Reserve the last-page notes box before padding unused package slots.
+    note_lines = _lines(observations or "", WIDTH - 2 * MARGIN - 8, 9, FONT)
+    for line in note_lines:
+        if remaining < (38 if not pages[-1]["notes"] else 11):
             pages.append({"rows": [], "notes": []})
             remaining = table_top - BOTTOM
-        for line in note_lines:
-            if remaining < 11:
-                pages.append({"rows": [], "notes": []})
-                remaining = table_top - BOTTOM
-            if not pages[-1]["notes"]:
-                remaining -= 23
-            pages[-1]["notes"].append(line)
-            remaining -= 11
+        if not pages[-1]["notes"]:
+            remaining -= 27
+        pages[-1]["notes"].append(line)
+        remaining -= 11
+
+    blank_row = _row(("",) * len(COLUMNS), WIDTHS, min_height=26)
+    for page in pages:
+        if not page["rows"]:
+            continue
+        free = room - sum(row[1] for row in page["rows"])
+        if page["notes"]:
+            free -= 27 + 11 * len(page["notes"])
+        count = min(20 - len(page["rows"]), max(0, int(free // blank_row[1])))
+        page["padding"] = count
 
     output = _LimitedBuffer()
     canvas = Canvas(output, pagesize=A4, pageCompression=1, invariant=1, lang="es-BO")
     canvas.setTitle(TITLE)
     for number, page in enumerate(pages, 1):
         canvas.setLineWidth(0.35)
-        canvas.setFont(BOLD, 13)
-        canvas.drawString(MARGIN, HEIGHT - 35, TITLE)
+        canvas.setFillColorRGB(0.08, 0.08, 0.08)
+        canvas.rect(MARGIN, HEIGHT - 46, 25, 25, fill=1, stroke=0)
+        canvas.setFillColorRGB(1, 1, 1)
+        canvas.setFont(BOLD, 15)
+        canvas.drawCentredString(MARGIN + 12.5, HEIGHT - 39, "V")
+        canvas.setFillColorRGB(0, 0, 0)
+        canvas.setFont(BOLD, 10)
+        canvas.drawString(MARGIN + 33, HEIGHT - 31, "VINTO")
+        canvas.setFont(BOLD, 6.5)
+        canvas.drawString(MARGIN + 33, HEIGHT - 41, "PRODUCCIÓN DIGITAL")
+        canvas.setFont(BOLD, 15)
+        canvas.drawString(MARGIN, HEIGHT - 65, TITLE)
+        canvas.setFont(FONT, 8)
+        canvas.setFillColorRGB(0.32, 0.32, 0.32)
+        canvas.drawString(MARGIN, HEIGHT - 78, "Rebobinado | Paquetes y crías liberadas para exportación")
+        canvas.setFillColorRGB(0, 0, 0)
         top = header_top
-        for row in header_rows:
-            top = _draw_row(canvas, top, row, header_widths, size=9)
+        for index, row in enumerate(header_rows):
+            top = _draw_row(canvas, top, row, header_widths, size=9, shade=index % 2 == 0)
         top = table_top
         if page["rows"]:
-            top = _draw_row(canvas, top, table_header, WIDTHS, size=7, font=BOLD)
+            top = _draw_row(canvas, top, table_header, WIDTHS, size=7, font=BOLD, dark=True, centered=True)
             for row in page["rows"]:
-                top = _draw_row(canvas, top, row, WIDTHS)
+                top = _draw_row(canvas, top, row, WIDTHS, centered=True)
+            for _ in range(page.get("padding", 0)):
+                top = _draw_row(canvas, top, blank_row, WIDTHS, centered=True)
         if page["notes"]:
             canvas.setFont(BOLD, 9)
             title = "Observaciones generales"
             if number > 1 and pages[number - 2]["notes"]:
                 title += " (continuación)"
-            canvas.drawString(MARGIN, top - 16, title)
+            canvas.rect(MARGIN, top - 27 - 11 * len(page["notes"]), WIDTH - 2 * MARGIN, 22 + 11 * len(page["notes"]))
+            canvas.drawString(MARGIN + 4, top - 16, title)
             canvas.setFont(FONT, 9)
             for index, line in enumerate(page["notes"]):
-                canvas.drawString(MARGIN, top - 30 - 11 * index, line)
+                canvas.drawString(MARGIN + 4, top - 29 - 11 * index, line)
+        canvas.setStrokeColorRGB(0.65, 0.65, 0.65)
+        canvas.line(MARGIN, 27, WIDTH - MARGIN, 27)
         canvas.setFont(FONT, 8)
+        canvas.drawString(MARGIN, 18, "VINTO | Rebobinado | Exportación")
         canvas.drawRightString(WIDTH - MARGIN, 18, f"Página {number} de {len(pages)}")
         canvas.showPage()
     canvas.save()
