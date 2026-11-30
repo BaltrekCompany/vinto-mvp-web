@@ -392,7 +392,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
         <h3 className="font-semibold">1. Selecciona el módulo</h3>
         <div className="flex flex-wrap gap-2">
           {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
-            variant={moduleCode===front.code?"default":"outline"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
+            variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-slate-900 text-white hover:bg-slate-800":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
         </div>
         {moduleCode!=="CONVERSION"&&<p role="status" className="text-sm text-amber-900">La captura offline de este módulo todavía no está habilitada. Primera entrega: Conversión.</p>}
       </section>
@@ -401,6 +401,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
           <h3 className="font-semibold">2. Selecciona la máquina</h3>
           {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Conversión preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
             {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
+              className={activeMachine===code?"bg-slate-900 text-white hover:bg-slate-800":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"}
               onClick={()=>{setMachineCode(code);setOpened(null);}}>{code.replaceAll("_"," ")}</Button>)}
           </div>}
         </section>
