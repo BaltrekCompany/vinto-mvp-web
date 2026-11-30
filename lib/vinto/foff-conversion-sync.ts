@@ -81,6 +81,13 @@ export async function syncConversionPending(
               return {captureId:row.captureId,kind:"requires_review",
                 message:"Captura recibida para revisión; no registrada operativamente."};
             }
+            if(found.capture_id===row.captureId&&typeof found.payload_sha256==="string"&&
+               found.payload_sha256!==row.payloadSha256){
+              // Confirmed id collision: never retry and never claim success.
+              await markConversionQueue(identity,row.captureId,row.payloadSha256,"needs_attention");
+              return {captureId:row.captureId,kind:"blocked",
+                message:"Conflicto de identificador: la captura existente tiene otros datos. Requiere atención."};
+            }
           }
         }
         if(check.status!==404){
