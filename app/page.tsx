@@ -204,7 +204,7 @@ export default function Home() {
         return <AuthChecking/>;
     if (view.status === "unavailable")
         return conversionOfflineOpen
-            ? <ConversionOfflineWorkspace online={false} onExit={() => setConversionOfflineOpen(false)}/>
+            ? <ConversionOfflineWorkspace online={online} onExit={() => setConversionOfflineOpen(false)}/>
             : offlineWorkspaceOpen
               ? <QualityOfflineWorkspace user={null} online={false} onExit={() => setOfflineWorkspaceOpen(false)}/>
               : <><AuthUnavailable onRetry={retry}/><div className="flex flex-wrap justify-center gap-3 p-4">
