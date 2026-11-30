@@ -11,6 +11,7 @@ import {saveProductionPreparation} from "./foff-production-preparation-store.ts"
 import {verifyConversionPreparation,verifyConversionReferencePackage}
   from "./foff-conversion-preparation-verify.ts";
 import {verifyConversionCaptureAuthority} from "./foff-conversion-capture-authority-verify.ts";
+import {prepareQualityOfflineShell} from "./quality-offline-shell.ts";
 
 type R=Record<string,unknown>;
 const isObj=(v:unknown):v is R=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -83,7 +84,7 @@ export async function prepareConversionForm(
   },verified,Date.now());
   // Preserve the two original signed envelopes encrypted; they'll be required
   // for the later offline editor / original-author synchronization.
-  const payload={
+  // Reuse the audited VINTO PWA cache before claiming offline readiness.\n  await prepareQualityOfflineShell();\n  const payload={
     workOrderId:verified.context.work_order_id,lineId:verified.context.line_id,
     articleCode:verified.context.article_code,assignmentStatus:"active",
     operatingDate:verified.context.operating_date,shiftCode:verified.context.shift_code,
