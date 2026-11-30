@@ -6,6 +6,8 @@ privilegios, la concurrencia mixta sin interbloqueos y que la idempotencia, la a
 obsoleto a propósito): es exactamente la carrera, y debe decidirla el motor.
 """
 
+from app.capture_errors import QualityBobbinFormAlreadySubmittedError
+
 import re
 import threading
 import time
@@ -344,6 +346,8 @@ class MixedConcurrencyTests(SyncCase):
                         outcomes.append((op, "created" if result.created else "retry"))
                     except AuthorizationDenied as denied:
                         outcomes.append((op, "denied:" + denied.decision.reason))
+                    except QualityBobbinFormAlreadySubmittedError:
+                        outcomes.append((op, "duplicate"))
             except BaseException as error:  # noqa: BLE001 — un deadlock o AuthorizationUnavailable aparece aquí
                 errors.append(f"{op}: {error!r}")
             finally:

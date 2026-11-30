@@ -187,10 +187,11 @@ class WriteTests(Base):
                 old_capture = old.json()["capture"]
                 self.assertEqual((old_capture["form"]["version_number"], old_capture["values"]["numero_de_bobina"]), (1, bobbin["code"]))
                 values = values_for(self.definition(self.v2[code]))
-                new = await self.submit(bobbin["id"], self.body_of(code, values))
+                _, new_bobbin = await self.bobbin(machine)
+                new = await self.submit(new_bobbin["id"], self.body_of(code, values))
                 self.assertEqual(new.status, 201, (code, machine, new.text))
                 capture = new.json()["capture"]
-                self.assertEqual((capture["form"]["version_number"], capture["bobbin"], capture["machine"]["code"]), (2, {"id": bobbin["id"], "code": bobbin["code"]}, machine))
+                self.assertEqual((capture["form"]["version_number"], capture["bobbin"], capture["machine"]["code"]), (2, {"id": new_bobbin["id"], "code": new_bobbin["code"]}, machine))
                 self.assertEqual(capture["values"], {k: (int(v) if k == "n_cortes" else v) for k, v in values.items()})  # el entero vuelve como número JSON
                 for key in REMOVED[code]:
                     self.assertNotIn(key, capture["values"])
@@ -200,7 +201,10 @@ class WriteTests(Base):
                     got = await self.read(f"/api/quality/captures/{item['id']}")
                     self.assertEqual((got.status, got.json()["values"]), (200, item["values"]))
                 listed = await self.read(f"/api/quality/bobbins/{bobbin['id']}/captures?form_code={code}")
-                self.assertEqual({c["form"]["version_number"] for c in listed.json()}, {1, 2})
+                self.assertEqual({c["form"]["version_number"] for c in listed.json()}, {1})
+                new_listed = await self.read(f"/api/quality/bobbins/{new_bobbin['id']}/captures?form_code={code}")
+                self.assertEqual(new_listed.status, 200, new_listed.text)
+                self.assertEqual({c["form"]["version_number"] for c in new_listed.json()}, {2})
                 # PostgreSQL: los valores históricos de la v1 siguen allí
                 self.assertEqual(self.scalar("SELECT count(*) FROM vinto_txn.capture_detail WHERE capture_id = %s", (old_capture["id"],)), len(self.definition(self.v1[code])) - 1)  # observaciones omitida
                 self.assertEqual(self.scalar("SELECT count(*) FROM vinto_config.field_definition WHERE form_version_id = %s", (self.v1[code],)), len(self.definition(self.v1[code])))
@@ -211,6 +215,7 @@ class WriteTests(Base):
         count = lambda: self.scalar("SELECT count(*) FROM vinto_txn.capture WHERE bobbin_id = %s", (bobbin["id"],))
         # 1) válidos: 0 y enteros positivos (como número JSON o como texto); Caudal RH se guarda decimal exacto
         for n, given in enumerate((0, "0", 5, "12", " 7 ")):
+            _, bobbin = await self.bobbin("MP1")
             reply = await self.submit(bobbin["id"], self.body_of(P125, {**base, "n_cortes": given, "caudal_rh_ml_min": "12.5"}))
             self.assertEqual(reply.status, 201, (given, reply.text))
             capture = reply.json()["capture"]
@@ -222,9 +227,11 @@ class WriteTests(Base):
             self.assertEqual(stored["n_cortes"], ("integer", int(str(given).strip()), None))
             self.assertEqual(str(stored["caudal_rh_ml_min"][2]), "12.5")
         # 2) Caudal RH es opcional
+        _, bobbin = await self.bobbin("MP1")
         without = await self.submit(bobbin["id"], self.body_of(P125, {**base, "n_cortes": 2}))
         self.assertEqual(without.status, 201, without.text)
         self.assertNotIn("caudal_rh_ml_min", without.json()["capture"]["values"])
+        _, bobbin = await self.bobbin("MP1")
         valid = count()
         # 3) inválidos: negativos, decimales, texto, vacío, ausente, booleano, nulo → 422 y no dejan filas
         for bad in (-1, "-1", "-0.5", 1.5, "1.5", "1,5", "2.0", "abc", "1e3", "+3", "", "   ", None, True, [], {}):
@@ -250,8 +257,10 @@ class WriteTests(Base):
         self.assertEqual(_quality_service.MIN_INTEGER_VALUES, {P125: {"n_cortes": 0}})
         # el backend elige la versión 2 para capturas nuevas de P1-24 y P1-25
         for code in (P124, P125):
-            new = await self.submit(bobbin["id"], self.body_of(code, values_for(self.definition(self.v2[code]))))
-            self.assertEqual((new.status, new.json()["capture"]["form"]["version_number"]), (201, 2), code)
+            _, current = await self.bobbin("MP3")
+            new = await self.submit(current["id"], self.body_of(code, values_for(self.definition(self.v2[code]))))
+            self.assertEqual(new.status, 201, (code, new.text))
+            self.assertEqual(new.json()["capture"]["form"]["version_number"], 2)
 
     async def test_removed_fields_are_not_required_and_are_rejected_if_sent(self):
         for code in (P124, P125):
