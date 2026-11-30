@@ -169,6 +169,24 @@ class ConversionOfflinePg17Tests(unittest.IsolatedAsyncioTestCase):
             "SELECT count(*) FROM vinto_txn.production_pallet WHERE work_order_id=%s",
             (order["id"],)).fetchone()[0],2)
 
+    async def test_reused_capture_id_with_different_payload_fails_closed(self):
+        order,assignment,device,prepared,cookie=await self.prepared()
+        body=self.body(assignment,device,prepared)
+        accepted=await self.submit(cookie,body)
+        self.assertEqual(accepted.status,201,accepted.text)
+        forged=self.body(assignment,device,prepared,capture_id=body["capture_id"])
+        forged["values"]["numero_bobina"]="BOB-FOFF03-CONFLICT"
+        forged["payload_sha256"]=hashlib.sha256(_canonical(forged["values"])).hexdigest()
+        rejected=await self.submit(cookie,forged)
+        self.assertEqual(rejected.status,409,rejected.text)
+        self.assertEqual(self.conn.execute(
+            "SELECT count(*) FROM vinto_txn.production_pallet WHERE work_order_id=%s",
+            (order["id"],)).fetchone()[0],1)
+        # An unchanged retry still reconciles idempotently after a conflict.
+        repeated=await self.submit(cookie,body)
+        self.assertEqual(repeated.status,200,repeated.text)
+        self.assertEqual(repeated.json()["payload_sha256"],body["payload_sha256"])
+
     async def test_expired_authority_gets_202_persisted_review_not_pallet(self):
         order,assignment,device,prepared,cookie=await self.prepared()
         original=prepared["envelope"]["payload"]["context"]
