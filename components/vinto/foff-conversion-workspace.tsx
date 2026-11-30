@@ -32,6 +32,7 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:"Error inesperado";
 const title=(value:string)=>value.replace(/_/g," ").replace(/\b\w/g,v=>v.toUpperCase());
 type OpenForm=Readonly<{
   row:ProductionPreparationRecord;key:CryptoKey;identity:OfflineVaultIdentity;
+  workOrderId:string;lineId:string;articleCode:string;operatingDate:string;shiftCode:string;
   preparation:VerifiedConversionPreparation;capture:VerifiedConversionCapture;
   definition:ConversionDefinition;references:R;envelope:R;authority:R;
 }>;
@@ -228,8 +229,8 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   const setSimple=(field:string,value:string)=>update({...draft,[field]:value});
   return <section className="space-y-4 rounded-xl border bg-white p-4" data-foff-conversion="editor">
     <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
-    <p className="text-sm text-slate-600">Máquina {row.machineCode} · asignación {row.assignmentId}.
-      Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
+    <p className="text-sm text-slate-700">Máquina {row.machineCode} · OT {opened.workOrderId} · línea {opened.lineId} · artículo {opened.articleCode} · fecha {opened.operatingDate} · turno {opened.shiftCode}.</p>
+    <p className="text-sm text-slate-600">Asignación {row.assignmentId}. Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
     {initializing?<p role="status">Abriendo borrador cifrado…</p>:<>
       {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Puedes iniciar una nueva captura con esta preparación, sin perder el envío anterior.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -289,6 +290,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
   const [passphrase,setPassphrase]=useState("");
   const [opened,setOpened]=useState<OpenForm|null>(null);
   const [preparations,setPreparations]=useState<ProductionPreparationRecord[]>([]);
+  const [preparationLabels,setPreparationLabels]=useState<Record<string,string>>({});
   const [key,setKey]=useState<CryptoKey|null>(null);
   const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
@@ -310,7 +312,18 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       const vaultKey=await unlockLocalVault(selected.vaultRecord,passphrase);
       const owner={ownerId:selected.ownerId,deviceKey:selected.deviceKey};
       const items=await listProductionPreparations(owner);
-      setIdentity(owner);setKey(vaultKey);setPreparations(items.filter(p=>p.sectorCode==="CONVERSION"));
+      const conversions=items.filter(p=>p.sectorCode==="CONVERSION");
+      const labels:Record<string,string>={};
+      for(const item of conversions){
+        try{
+          const data=await readProductionPreparation(owner,vaultKey,item);
+          labels[item.id]=`OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)} · artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode}`;
+        }catch{
+          labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
+        }
+      }
+      setPreparationLabels(labels);
+      setIdentity(owner);setKey(vaultKey);setPreparations(conversions);
       setPassphrase("");
     }catch(e){setMessage("No se pudo abrir el perfil cifrado: "+errorText(e));}
     finally{setBusy(false);}
@@ -337,7 +350,9 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       if(validated.context.context_digest!==row.contextDigest||
          validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
       const definition=parseConversionDefinition(data.formDefinition);
-      setOpened({row,key,identity,preparation:validated,capture,definition,
+      setOpened({row,key,identity,workOrderId:data.workOrderId,lineId:data.lineId,
+        articleCode:data.articleCode,operatingDate:data.operatingDate,shiftCode:data.shiftCode,
+        preparation:validated,capture,definition,
         references:refPackage,envelope:prep,authority});
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
@@ -386,7 +401,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
           <h3 className="font-semibold">3. Formularios preparados ({visiblePreparations.length})</h3>
           <div className="grid gap-2 sm:grid-cols-2">
             {visiblePreparations.map(row=><Button key={row.id} type="button" variant="outline" disabled={busy}
-              onClick={()=>void open(row)}>{row.formCode} · versión {row.formVersion}</Button>)}
+              onClick={()=>void open(row)}><span className="block text-left">{row.formCode} · versión {row.formVersion}<span className="block text-xs whitespace-normal">{preparationLabels[row.id]??`Preparación ${row.id.slice(0,8)}`}</span></span></Button>)}
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
