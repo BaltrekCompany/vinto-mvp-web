@@ -74,8 +74,9 @@ export function normalizeConversionValues(definition:ConversionDefinition,
     if(!["string","number","boolean"].includes(typeof raw))throw new Error("foff_conversion_definition_unsupported");
     const value=String(raw).trim();
     if(field.options.length>0&&!field.options.includes(value))throw new Error("foff_conversion_definition_unsupported");
-    if(field.key==="tipo_material"&&recipeMaterialCodes.length>0&&
-       !recipeMaterialCodes.includes(value))throw new Error("foff_conversion_definition_unsupported");
+    if((field.key==="tipo_material"||field.key==="tipo_bobina")&&
+       (recipeMaterialCodes.length===0||!recipeMaterialCodes.includes(value)))
+      throw new Error("foff_conversion_recipe_mismatch");
     if(field.value_type==="decimal"){
       if(!/^-?[0-9]+(?:\.[0-9]+)?$/.test(value))throw new Error("foff_conversion_definition_unsupported");
       return value;
