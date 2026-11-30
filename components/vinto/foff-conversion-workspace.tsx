@@ -217,7 +217,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
       {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Puedes iniciar una nueva captura con esta preparación, sin perder el envío anterior.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {definition.fields.filter(f=>f.group_id===null).map(f=>
-          <Field key={f.key} field={f} disabled={alreadyQueued} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
+          <Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
       </div>
       {definition.groups.map(g=>{
         const fields=definition.fields.filter(f=>f.group_id===g.id);
