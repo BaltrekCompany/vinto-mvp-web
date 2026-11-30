@@ -142,7 +142,6 @@ export default function Home() {
     function resetSessionState() {
         bumpSessionEpoch(); // INT-01: invalida las operaciones asíncronas (capturas POST) de la sesión anterior: sus respuestas tardías ya no tocan este estado
         setOfflineWorkspaceOpen(false);
-        setFoffSelectorOpen(false);
         setConversionOfflineOpen(false);
         setRoleChoice(null); setFrontChoice(null); setModuleChoice(null); setSelected(null); setCaptureContext(null); setF6Attempt(null); setF3Attempt(null); setSelectedQualityBobbin(null); setHumidityAttempt(null); setQualityHistory(null); setSelectedPhysicalBobbin(null); setPhysicalAttempt(null); setShowAllMothers(false); setRebCapture(null); setP110Attempt(null); setP110Context(null); setP129Attempt(null); setP129Context(null); setBobCandidate(null); setCandAttempts({}); setQualCapture(null); setQualAttempts({}); setBobbinCand(null); setBobbinCandAttempts({}); setRebCandAttempts({}); setConvCapture(null); setConvCandAttempts({}); setP111Attempt(null); setP111Context(null); setP113Attempt(null); setP113Context(null);
     }
