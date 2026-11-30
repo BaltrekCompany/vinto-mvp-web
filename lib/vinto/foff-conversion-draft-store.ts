@@ -128,3 +128,27 @@ export async function saveConversionDraft(input:{
   }));
 }
 export const CONVERSION_DRAFT_DB=NAME;
+
+/** Remove only an explicitly sealed draft with exact revision and capture id.
+ * The queued attempt remains immutable in a separate encrypted database.
+ * A new capture may then use the SAME signed preparation.
+ */
+export async function resetConversionDraft(identity:OfflineVaultIdentity,
+  current:ConversionDraftRow):Promise<void>{
+  check(identity,current);
+  return withDb(db=>transaction<void>(db,"readwrite",(store,done,reject)=>{
+    const req=store.get(current.captureId);
+    req.onsuccess=()=>{
+      const found=req.result as ConversionDraftRow|undefined;
+      if(!found||found.revision!==current.revision||
+         found.preparationId!==current.preparationId||found.captureId!==current.captureId||
+         found.ownerId!==current.ownerId||found.deviceKey!==current.deviceKey){
+        reject(new Error("foff_conversion_draft_conflict"));return;
+      }
+      const del=store.delete(current.captureId);
+      del.onsuccess=()=>done(undefined);
+      del.onerror=()=>reject(new Error("foff_conversion_draft_storage"));
+    };
+    req.onerror=()=>reject(new Error("foff_conversion_draft_storage"));
+  }));
+}
