@@ -317,7 +317,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       for(const item of conversions){
         try{
           const data=await readProductionPreparation(owner,vaultKey,item);
-          labels[item.id]=`OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)} · artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode}`;
+          labels[item.id]=`OT ${data.workOrderId} · línea ${data.lineId} · artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · preparación ${item.id.slice(0,8)}`;
         }catch{
           labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
         }
@@ -401,7 +401,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
           <h3 className="font-semibold">3. Formularios preparados ({visiblePreparations.length})</h3>
           <div className="grid gap-2 sm:grid-cols-2">
             {visiblePreparations.map(row=><Button key={row.id} type="button" variant="outline" disabled={busy}
-              onClick={()=>void open(row)}><span className="block text-left">{row.formCode} · versión {row.formVersion}<span className="block text-xs whitespace-normal">{preparationLabels[row.id]??`Preparación ${row.id.slice(0,8)}`}</span></span></Button>)}
+              onClick={()=>void open(row)}><span className="block text-left">{row.formCode} · versión {row.formVersion}<span className="block text-xs whitespace-normal break-all">{preparationLabels[row.id]??`Preparación ${row.id.slice(0,8)}`}</span></span></Button>)}
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
