@@ -196,7 +196,11 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     finally{setSaving(false);}
   };
   const handleRejected=async(item:ConversionQueueRow,mode:"edit"|"discard")=>{
-    if(item.state!=="needs_attention"||saving)return;
+    if(item.state!=="needs_attention"||saving||initializing)return;
+    if(mode==="edit"&&(dirty||(savedRef.current&&savedRef.current.captureId!==item.captureId))){
+      setMessage("Existe otro borrador de este formulario. Consérvalo y termina su captura antes de recuperar la rechazada.");
+      return;
+    }
     if(!window.confirm(mode==="discard"?
       "Descartar la copia local rechazada? Esta acción no puede deshacerse.":
       "Editar la captura rechazada como una NUEVA captura con otro identificador?"))return;
@@ -207,7 +211,10 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
         if(item.scopeSnapshotId!==row.scopeSnapshotId||item.formCode!==row.formCode)
           throw new Error("foff_conversion_queue_scope");
         const previous=savedRef.current;
-        if(previous)await resetConversionDraft(identity,previous);
+        if(previous){
+          if(previous.captureId!==item.captureId)throw new Error("No se puede sobrescribir otro borrador.");
+          await resetConversionDraft(identity,previous);
+        }
         const freshId=crypto.randomUUID();
         const saved=await saveConversionDraft({
           identity,key,preparationId:row.id,assignmentId:row.assignmentId,
@@ -227,7 +234,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     finally{setSaving(false);}
   };
   const setSimple=(field:string,value:string)=>update({...draft,[field]:value});
-  return <section className="space-y-4 rounded-xl border bg-white p-4" data-foff-conversion="editor">
+  return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900" data-foff-conversion="editor">
     <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
     <p className="text-sm text-slate-700">Máquina {row.machineCode} · OT {opened.workOrderId} · línea {opened.lineId} · artículo {opened.articleCode} · fecha {opened.operatingDate} · turno {opened.shiftCode}.</p>
     <p className="text-sm text-slate-600">Asignación {row.assignmentId}. Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
@@ -248,19 +255,19 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
               {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={line[f.key]}
                 onChange={v=>editGroup(g.code,rows.map((r,j)=>i===j?{...r,[f.key]:v}:r))}/>)}
             </div>
-            <Button size="sm" variant="outline" disabled={alreadyQueued} onClick={()=>editGroup(g.code,rows.filter((_,j)=>j!==i))}>
+            <Button size="sm" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={alreadyQueued} onClick={()=>editGroup(g.code,rows.filter((_,j)=>j!==i))}>
               Retirar fila
             </Button>
           </div>)}
           {(g.max_rows===null||rows.length<g.max_rows)&&
-            <Button variant="outline" size="sm" disabled={alreadyQueued} onClick={()=>editGroup(g.code,[...rows,{}])}>Añadir fila</Button>}
+            <Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" size="sm" disabled={alreadyQueued} onClick={()=>editGroup(g.code,[...rows,{}])}>Añadir fila</Button>}
         </div>;
       })}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={saving||alreadyQueued} onClick={()=>void save(valuesRef.current)
+        <Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={saving||alreadyQueued} onClick={()=>void save(valuesRef.current)
           .then(()=>{setDirty(false);setMessage("Borrador cifrado guardado.");})
           .catch(e=>setMessage(errorText(e)))}>Guardar borrador</Button>
-        {alreadyQueued&&<Button variant="outline" disabled={saving||dirty} onClick={()=>void newCapture()}>Nueva captura</Button>}
+        {alreadyQueued&&<Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={saving||dirty} onClick={()=>void newCapture()}>Nueva captura</Button>}
         <Button disabled={saving||alreadyQueued||initializing} onClick={()=>void queueCurrent()}>
           {alreadyQueued?"Captura en cola":"Guardar captura pendiente de sincronización"}
         </Button>
@@ -271,12 +278,12 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     {pending.map(item=><div key={item.captureId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
       <span>Captura {item.captureId.slice(0,8)} · {item.state==="queued"?"Pendiente":
         item.state==="synced"?"Registrada":item.state==="needs_attention"?"Rechazada: requiere atención":"Requiere revisión"}</span>
-      {item.state==="queued"&&<Button size="sm" variant="outline"
+      {item.state==="queued"&&<Button size="sm" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"
         disabled={!online||saving} onClick={()=>void sync(item)}>Sincronizar</Button>}
       {item.state==="needs_attention"&&<div className="flex gap-2">
-        <Button size="sm" variant="outline" disabled={saving}
+        <Button size="sm" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={saving}
           onClick={()=>void handleRejected(item,"edit")}>Editar como nueva captura</Button>
-        <Button size="sm" variant="outline" disabled={saving}
+        <Button size="sm" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={saving}
           onClick={()=>void handleRejected(item,"discard")}>Descartar copia local</Button>
       </div>}
     </div>)}
@@ -317,7 +324,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       for(const item of conversions){
         try{
           const data=await readProductionPreparation(owner,vaultKey,item);
-          labels[item.id]=`OT ${data.workOrderId} · línea ${data.lineId} · artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · preparación ${item.id.slice(0,8)}`;
+          labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)} · preparación ${item.id.slice(0,8)}`;
         }catch{
           labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
         }
@@ -360,28 +367,28 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
   const machines=conversionLocalMachines(preparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
   const visiblePreparations=conversionLocalForms(preparations,activeMachine);
-  return <main className="mx-auto max-w-4xl space-y-5 p-4" data-foff-conversion="workspace">
+  return <main className="mx-auto max-w-4xl space-y-5 p-4 text-slate-900" data-foff-conversion="workspace">
     <header className="flex items-center justify-between gap-3">
       <div><h2 className="text-xl font-bold">Front operativo · Offline</h2>
         <p className="text-sm text-slate-600">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
-      <Button variant="outline" onClick={onExit}>Volver</Button>
+      <Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" onClick={onExit}>Volver</Button>
     </header>
-    {!key?<section className="space-y-3 rounded-xl border bg-white p-4">
+    {!key?<section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
       <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
       <label className="block text-sm">Operador con preparación previa
-        <select className="mt-1 w-full rounded border p-2" value={selected?.id??""}
+        <select className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900" value={selected?.id??""}
           onChange={e=>setChoice(e.target.value)}>
           {profiles.map(p=><option key={p.id} value={p.id}>{p.displayName} · {p.ownerId.slice(0,8)}</option>)}
         </select>
       </label>
       <label className="block text-sm">Clave local de Operación
-        <input type="password" autoComplete="off" className="mt-1 w-full rounded border p-2"
+        <input type="password" autoComplete="off" className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900"
           value={passphrase} onChange={e=>setPassphrase(e.target.value)}/>
       </label>
       <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
       {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Conversión iniciada y usa «Preparar en este dispositivo». Hasta entonces no es posible capturar offline.</p>}
     </section>:<>
-      <section aria-label="Módulos operativos" className="space-y-3 rounded-xl border bg-white p-4">
+      <section aria-label="Módulos operativos" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
         <h3 className="font-semibold">1. Selecciona el módulo</h3>
         <div className="flex flex-wrap gap-2">
           {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
@@ -390,18 +397,18 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
         {moduleCode!=="CONVERSION"&&<p role="status" className="text-sm text-amber-900">La captura offline de este módulo todavía no está habilitada. Primera entrega: Conversión.</p>}
       </section>
       {moduleCode==="CONVERSION"&&<>
-        <section aria-label="Máquinas preparadas" className="space-y-2 rounded-xl border bg-white p-4">
+        <section aria-label="Máquinas preparadas" className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
           <h3 className="font-semibold">2. Selecciona la máquina</h3>
           {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Conversión preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
             {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
               onClick={()=>{setMachineCode(code);setOpened(null);}}>{code.replaceAll("_"," ")}</Button>)}
           </div>}
         </section>
-        <section aria-label="Formularios firmados" className="space-y-2 rounded-xl border bg-white p-4">
+        <section aria-label="Formularios firmados" className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
           <h3 className="font-semibold">3. Formularios preparados ({visiblePreparations.length})</h3>
           <div className="grid gap-2 sm:grid-cols-2">
-            {visiblePreparations.map(row=><Button key={row.id} type="button" variant="outline" disabled={busy}
-              onClick={()=>void open(row)}><span className="block text-left">{row.formCode} · versión {row.formVersion}<span className="block text-xs whitespace-normal break-all">{preparationLabels[row.id]??`Preparación ${row.id.slice(0,8)}`}</span></span></Button>)}
+            {visiblePreparations.map(row=><Button key={row.id} type="button" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={busy}
+              onClick={()=>void open(row)}><span className="block text-left">{row.formCode} · versión {row.formVersion}<span className="block text-xs whitespace-normal break-words text-slate-700">{preparationLabels[row.id]??`Preparación ${row.id.slice(0,8)}`}</span></span></Button>)}
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
