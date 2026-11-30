@@ -276,6 +276,8 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
   const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
+  const [moduleCode,setModuleCode]=useState("CONVERSION");
+  const [machineCode,setMachineCode]=useState("");
   useEffect(()=>{
     let active=true;
     listConversionOfflineProfiles(getDeviceKey().toLowerCase())
@@ -323,14 +325,18 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
   };
+  const machines=[...new Set(preparations.map(item=>item.machineCode))];
+  const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
+  const visiblePreparations=preparations.filter(item=>item.machineCode===activeMachine);
   return <main className="mx-auto max-w-4xl space-y-5 p-4" data-foff-conversion="workspace">
     <header className="flex items-center justify-between gap-3">
-      <div><h2 className="text-xl font-bold">Conversión Offline</h2>
-        <p className="text-sm text-slate-600">Preparaciones firmadas por VINTO en este dispositivo.</p></div>
+      <div><h2 className="text-xl font-bold">Front operativo · Offline</h2>
+        <p className="text-sm text-slate-600">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
       <Button variant="outline" onClick={onExit}>Volver</Button>
     </header>
     {!key?<section className="space-y-3 rounded-xl border bg-white p-4">
-      <label className="block text-sm">Perfil preparado
+      <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
+      <label className="block text-sm">Operador con preparación previa
         <select className="mt-1 w-full rounded border p-2" value={selected?.id??""}
           onChange={e=>setChoice(e.target.value)}>
           {profiles.map(p=><option key={p.id} value={p.id}>{p.displayName} · {p.ownerId.slice(0,8)}</option>)}
@@ -340,16 +346,34 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
         <input type="password" autoComplete="off" className="mt-1 w-full rounded border p-2"
           value={passphrase} onChange={e=>setPassphrase(e.target.value)}/>
       </label>
-      <Button disabled={!selected||!passphrase||busy} onClick={()=>void unlock()}>Abrir preparaciones cifradas</Button>
+      <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
+      {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Conversión iniciada y usa «Preparar en este dispositivo». Hasta entonces no es posible capturar offline.</p>}
     </section>:<>
-      <section className="space-y-2 rounded-xl border bg-white p-4">
-        <h3 className="font-semibold">Formularios preparados ({preparations.length})</h3>
+      <section aria-label="Módulos operativos" className="space-y-3 rounded-xl border bg-white p-4">
+        <h3 className="font-semibold">1. Selecciona el módulo</h3>
         <div className="flex flex-wrap gap-2">
-          {preparations.map(row=><Button key={row.id} variant="outline" disabled={busy}
-            onClick={()=>void open(row)}>{row.machineCode} · {row.formCode} v{row.formVersion}</Button>)}
+          {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
+            variant={moduleCode===front.code?"default":"outline"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
         </div>
+        {moduleCode!=="CONVERSION"&&<p role="status" className="text-sm text-amber-900">La captura offline de este módulo todavía no está habilitada. Primera entrega: Conversión.</p>}
       </section>
-      {opened&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
+      {moduleCode==="CONVERSION"&&<>
+        <section aria-label="Máquinas preparadas" className="space-y-2 rounded-xl border bg-white p-4">
+          <h3 className="font-semibold">2. Selecciona la máquina</h3>
+          {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Conversión preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
+            {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
+              onClick={()=>{setMachineCode(code);setOpened(null);}}>{code.replaceAll("_"," ")}</Button>)}
+          </div>}
+        </section>
+        <section aria-label="Formularios firmados" className="space-y-2 rounded-xl border bg-white p-4">
+          <h3 className="font-semibold">3. Formularios preparados ({visiblePreparations.length})</h3>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {visiblePreparations.map(row=><Button key={row.id} type="button" variant="outline" disabled={busy}
+              onClick={()=>void open(row)}>{row.formCode} · versión {row.formVersion}</Button>)}
+          </div>
+        </section>
+        {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
+      </>}
     </>}
     {!online&&<p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
       Sin Internet: los borradores permanecen cifrados. Se requiere iniciar sesión online para sincronizar.
