@@ -84,7 +84,9 @@ export async function prepareConversionForm(
   },verified,Date.now());
   // Preserve the two original signed envelopes encrypted; they'll be required
   // for the later offline editor / original-author synchronization.
-  // Reuse the audited VINTO PWA cache before claiming offline readiness.\n  await prepareQualityOfflineShell();\n  const payload={
+  // Reuse the audited VINTO PWA cache before claiming offline readiness.
+  await prepareQualityOfflineShell();
+  const payload={
     workOrderId:verified.context.work_order_id,lineId:verified.context.line_id,
     articleCode:verified.context.article_code,assignmentStatus:"active",
     operatingDate:verified.context.operating_date,shiftCode:verified.context.shift_code,
