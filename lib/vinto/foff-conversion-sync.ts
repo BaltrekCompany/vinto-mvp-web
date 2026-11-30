@@ -43,8 +43,10 @@ export async function syncConversionPending(
   if(!result||typeof result!=="object"||Array.isArray(result))
     return {captureId:row.captureId,kind:"retry",message:"Respuesta desconocida. Se conservará el envío."};
   const data=result as Record<string,unknown>;
-  if(data.capture_id!==row.captureId||data.payload_sha256!==row.payloadSha256){
-    // Never acknowledge a different payload/capture even if status is 200.
+  // Only success receipts have a mandatory matching capture id and digest.
+  // Standard 403/409/422 FastAPI error bodies contain neither field.
+  if([200,201,202].includes(response.status)&&
+     (data.capture_id!==row.captureId||data.payload_sha256!==row.payloadSha256)){
     return {captureId:row.captureId,kind:"retry",message:"Confirmación no conciliable. Revisión requerida."};
   }
   if((response.status===200||response.status===201)&&
