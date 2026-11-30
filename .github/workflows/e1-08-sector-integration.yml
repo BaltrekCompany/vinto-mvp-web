@@ -141,6 +141,13 @@ jobs:
               raise SystemExit("FAIL CLOSED: current-main reference was incomplete/invalid")
           print("BASELINE_MAIN_VALID=YES; executed=",record["executed"],"skipped=",record["skipped"])
           PY
+      - name: Restore isolated migrated candidate database after main baseline
+        working-directory: backend
+        run: |
+          # The baseline's disposable-db suites can drop vinto_ci_test.
+          # Restore only the explicitly configured *_test database, never production.
+          python -B prepare_test_db.py
+          python -B migrate.py --target test --check
       - name: Broad backend differential gate (all modules vs verified current main)
         working-directory: backend
         env:
