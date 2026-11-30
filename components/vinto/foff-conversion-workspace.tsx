@@ -19,7 +19,7 @@ import {verifyConversionCaptureAuthority,type VerifiedConversionCapture}
 import {parseConversionDefinition,emptyConversionValues,normalizeConversionValues,
   type ConversionDefinition,type ConversionField}
   from "@/lib/vinto/foff-conversion-form-schema";
-import {loadConversionDraft,readConversionDraft,saveConversionDraft,
+import {loadConversionDraft,readConversionDraft,saveConversionDraft,resetConversionDraft,
   type ConversionDraftRow} from "@/lib/vinto/foff-conversion-draft-store";
 import {enqueueConversionCapture,listConversionQueue,type ConversionQueueRow}
   from "@/lib/vinto/foff-conversion-local-queue";
@@ -161,13 +161,29 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
 
   const alreadyQueued=pending.some(x=>x.captureId===captureId);
+  const newCapture=async()=>{
+    if(!alreadyQueued||saving||dirty)return;
+    setSaving(true);
+    try{
+      const previous=savedRef.current;
+      if(!previous||previous.captureId!==captureId)
+        throw new Error("foff_conversion_draft_conflict");
+      await resetConversionDraft(identity,previous);
+      const empty=emptyConversionValues(definition);
+      savedRef.current=null;revisionRef.current=0;setRevision(0);
+      setCaptureId(crypto.randomUUID());valuesRef.current=empty;setDraft(empty);
+      setDirty(false);
+      setMessage("Nueva captura lista bajo la misma preparación firmada.");
+    }catch(e){setMessage("No se pudo iniciar otra captura: "+errorText(e));}
+    finally{setSaving(false);}
+  };
   const setSimple=(field:string,value:string)=>update({...draft,[field]:value});
   return <section className="space-y-4 rounded-xl border bg-white p-4" data-foff-conversion="editor">
     <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
     <p className="text-sm text-slate-600">Máquina {row.machineCode} · asignación {row.assignmentId}.
       Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
     {initializing?<p role="status">Abriendo borrador cifrado…</p>:<>
-      {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Para una nueva captura, prepara otro formulario en línea.</p>}
+      {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Puedes iniciar una nueva captura con esta preparación, sin perder el envío anterior.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {definition.fields.filter(f=>f.group_id===null).map(f=>
           <Field key={f.key} field={f} disabled={alreadyQueued} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
@@ -195,6 +211,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
         <Button variant="outline" disabled={saving||alreadyQueued} onClick={()=>void save(valuesRef.current)
           .then(()=>{setDirty(false);setMessage("Borrador cifrado guardado.");})
           .catch(e=>setMessage(errorText(e)))}>Guardar borrador</Button>
+        {alreadyQueued&&<Button variant="outline" disabled={saving||dirty} onClick={()=>void newCapture()}>Nueva captura</Button>}
         <Button disabled={saving||alreadyQueued||initializing} onClick={()=>void queueCurrent()}>
           {alreadyQueued?"Captura en cola":"Guardar captura pendiente de sincronización"}
         </Button>
