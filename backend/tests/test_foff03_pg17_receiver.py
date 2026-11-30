@@ -64,6 +64,9 @@ class ConversionOfflinePg17Tests(unittest.IsolatedAsyncioTestCase):
         ):
             p=patch.object(obj,key,val)
             p.start();cls.patches.append(p)
+        cls.admin=create_user(cls.conn,username="foff03.data",
+                              display_name="FOFF03 Administrador",profile_code="DATA_BALTREK",
+                              password=secrets.token_urlsafe(24),sectors=()).user_id
         cls.users={}
         cls.passwords={}
         for role in ("JEFATURA","SUPERVISION","OPERACION"):
@@ -75,7 +78,7 @@ class ConversionOfflinePg17Tests(unittest.IsolatedAsyncioTestCase):
             cls.passwords[role]=password
         grant_machine_form(cls.conn,user_id=cls.users["OPERACION"].user_id,
                            machine_code=MACHINE,form_code=FORM,
-                           actor_id=cls.users["JEFATURA"].user_id)
+                           actor_id=cls.admin)
         cls.cookies={}
 
     @classmethod
