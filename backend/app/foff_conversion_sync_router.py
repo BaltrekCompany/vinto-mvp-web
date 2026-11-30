@@ -393,7 +393,7 @@ def reconcile_conversion_capture(
         return {"found":True,"outcome":"accepted","operational_registered":True,
                 "capture_id":str(capture_id),"operational_capture_id":str(capture_id)}
     row=connection.execute(
-        """SELECT author_user_id,machine_code,form_code,reason FROM vinto_txn.offline_conversion_review
+        """SELECT author_user_id,machine_code,form_code,reason,payload_sha256 FROM vinto_txn.offline_conversion_review
            WHERE capture_id=%s AND author_user_id=%s""",(capture_id,user.user_id),
     ).fetchone()
     if not row:
@@ -402,4 +402,4 @@ def reconcile_conversion_capture(
     decision=authorize(connection,user,Operation.PRODUCTION_CAPTURE,row[1],row[2],lock=False)
     if not decision.allowed: raise HTTPException(403,"Permiso insuficiente")
     return {"found":True,"outcome":"review","reason":row[3],
-            "operational_registered":False,"capture_id":str(capture_id)}
+            "operational_registered":False,"capture_id":str(capture_id),"payload_sha256":row[4]}

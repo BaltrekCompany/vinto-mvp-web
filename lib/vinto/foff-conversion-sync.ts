@@ -5,6 +5,7 @@
 import {apiBaseUrl} from "./api.ts";
 import {getCurrentUser} from "./auth-api.ts";
 import type {OfflineVaultIdentity} from "./offline-vault.ts";
+import {conversionResponseGate} from "./foff-conversion-response.ts";
 import {readConversionQueuePayload,markConversionQueue,
   type ConversionQueueRow} from "./foff-conversion-local-queue.ts";
 
@@ -43,8 +44,9 @@ export async function syncConversionPending(
   if(!result||typeof result!=="object"||Array.isArray(result))
     return {captureId:row.captureId,kind:"retry",message:"Respuesta desconocida. Se conservará el envío."};
   const data=result as Record<string,unknown>;
-  if(data.capture_id!==row.captureId||data.payload_sha256!==row.payloadSha256){
-    // Never acknowledge a different payload/capture even if status is 200.
+  // Only success receipts have a mandatory matching capture id and digest.
+  // Standard 403/409/422 FastAPI error bodies contain neither field.
+  if(conversionResponseGate(response.status,data,row.captureId,row.payloadSha256)==="mismatched_receipt"){
     return {captureId:row.captureId,kind:"retry",message:"Confirmación no conciliable. Revisión requerida."};
   }
   if((response.status===200||response.status===201)&&
@@ -69,14 +71,22 @@ export async function syncConversionPending(
           const snapshot:unknown=await check.json();
           if(snapshot&&typeof snapshot==="object"&&!Array.isArray(snapshot)){
             const found=snapshot as Record<string,unknown>;
-            if(found.capture_id===row.captureId&&found.operational_registered===true){
+            // A GET response without a matching digest cannot acknowledge a local payload.
+            if(found.capture_id===row.captureId&&found.payload_sha256===row.payloadSha256&&found.operational_registered===true){
               await markConversionQueue(identity,row.captureId,row.payloadSha256,"synced");
               return {captureId:row.captureId,kind:"synced",message:"Captura encontrada en Conversión."};
             }
-            if(found.capture_id===row.captureId&&found.outcome==="review"){
+            if(found.capture_id===row.captureId&&found.payload_sha256===row.payloadSha256&&found.outcome==="review"){
               await markConversionQueue(identity,row.captureId,row.payloadSha256,"requires_review");
               return {captureId:row.captureId,kind:"requires_review",
                 message:"Captura recibida para revisión; no registrada operativamente."};
+            }
+            if(found.capture_id===row.captureId&&typeof found.payload_sha256==="string"&&
+               found.payload_sha256!==row.payloadSha256){
+              // Confirmed id collision: never retry and never claim success.
+              await markConversionQueue(identity,row.captureId,row.payloadSha256,"needs_attention");
+              return {captureId:row.captureId,kind:"blocked",
+                message:"Conflicto de identificador: la captura existente tiene otros datos. Requiere atención."};
             }
           }
         }
