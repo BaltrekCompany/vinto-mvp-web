@@ -65,7 +65,7 @@ test("FOFF-03 P1-11 recipe is constrained to signed article materials",()=>{
   });
   assert.throws(()=>normalizeConversionValues(withType,{
     _groups:{bobinas:[{tipo_material:"FUERA_DE_RECETA"}]},
-  },["PAPEL"]),/foff_conversion_definition_unsupported/);
+  },["PAPEL"]),/foff_conversion_recipe_mismatch/);
   assert.deepEqual(normalizeConversionValues(withType,{
     _groups:{bobinas:[{tipo_material:"PAPEL"}]},
   },["PAPEL"]),{_groups:{bobinas:[{tipo_material:"PAPEL"}]}});
