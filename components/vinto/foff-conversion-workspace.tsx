@@ -24,6 +24,7 @@ import {loadConversionDraft,readConversionDraft,saveConversionDraft,resetConvers
 import {enqueueConversionCapture,listConversionQueue,readConversionQueuePayload,discardRejectedConversionCapture,type ConversionQueueRow}
   from "@/lib/vinto/foff-conversion-local-queue";
 import {syncConversionPending} from "@/lib/vinto/foff-conversion-sync";
+import {conversionLocalMachines,conversionLocalForms} from "@/lib/vinto/foff-conversion-local-navigation";
 
 type R=Record<string,unknown>;
 const object=(v:unknown):v is R=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -325,9 +326,9 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
   };
-  const machines=[...new Set(preparations.map(item=>item.machineCode))];
+  const machines=conversionLocalMachines(preparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
-  const visiblePreparations=preparations.filter(item=>item.machineCode===activeMachine);
+  const visiblePreparations=conversionLocalForms(preparations,activeMachine);
   return <main className="mx-auto max-w-4xl space-y-5 p-4" data-foff-conversion="workspace">
     <header className="flex items-center justify-between gap-3">
       <div><h2 className="text-xl font-bold">Front operativo · Offline</h2>
