@@ -14,7 +14,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const UUID4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA=/^[a-f0-9]{64}$/;
 const FORM=/^VINTO-P1-(11|12|13|16)$/;
-export type ConversionQueueState="queued"|"requires_review"|"synced";
+export type ConversionQueueState="queued"|"requires_review"|"synced"|"needs_attention";
 type Sealed=Readonly<{format:"aes-gcm-v1";iv:string;ciphertext:string}>;
 export type ConversionQueueRow=Readonly<{
   captureId:string;ownerId:string;deviceKey:string;assignmentId:string;
@@ -130,7 +130,7 @@ export async function readConversionQueuePayload(identity:OfflineVaultIdentity,k
 }
 export async function markConversionQueue(identity:OfflineVaultIdentity,captureId:string,
   expectedSha:string,state:ConversionQueueState):Promise<void>{
-  if(!UUID4.test(captureId)||!SHA.test(expectedSha)||!["synced","requires_review"].includes(state))
+  if(!UUID4.test(captureId)||!SHA.test(expectedSha)||!["synced","requires_review","needs_attention"].includes(state))
     fail("invalid");
   return withDb(db=>tx<void>(db,"readwrite",(store,done,reject)=>{
     const read=store.get(captureId);
@@ -146,5 +146,27 @@ export async function markConversionQueue(identity:OfflineVaultIdentity,captureI
       put.onerror=()=>reject(new Error("foff_conversion_queue_storage"));
     };
     read.onerror=()=>reject(new Error("foff_conversion_queue_storage"));
+  }));
+}
+
+/** Explicit local discard only after a definitive negative response. Never
+ * remove a server-accepted capture or a still-uncertain queued attempt.
+ */
+export async function discardRejectedConversionCapture(identity:OfflineVaultIdentity,
+  captureId:string,expectedSha:string):Promise<void>{
+  if(!UUID4.test(captureId)||!SHA.test(expectedSha))fail("invalid");
+  return withDb(db=>tx<void>(db,"readwrite",(store,done,reject)=>{
+    const request=store.get(captureId);
+    request.onsuccess=()=>{
+      const row=request.result as ConversionQueueRow|undefined;
+      if(!row||row.state!=="needs_attention"||row.payloadSha256!==expectedSha){
+        reject(new Error("foff_conversion_queue_discard_not_allowed"));return;
+      }
+      try{check(identity,row);}catch{reject(new Error("foff_conversion_queue_identity"));return;}
+      const del=store.delete(captureId);
+      del.onsuccess=()=>done(undefined);
+      del.onerror=()=>reject(new Error("foff_conversion_queue_storage"));
+    };
+    request.onerror=()=>reject(new Error("foff_conversion_queue_storage"));
   }));
 }
