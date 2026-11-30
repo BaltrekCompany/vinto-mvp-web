@@ -57,6 +57,42 @@ export async function syncConversionPending(
     return {captureId:row.captureId,kind:"requires_review",
       message:"Recibido por el servidor, pendiente de revisión. No registrado en Conversión."};
   }
+  // A definitive rejection must not be retried forever. On 409 first
+  // reconcile the stable capture id: network loss could have hidden an ACK.
+  if([403,409,422].includes(response.status)){
+    if(response.status===409){
+      try{
+        const check=await fetch(`${apiBaseUrl()}/api/offline/production/conversion/captures/${row.captureId}`,{
+          credentials:"include",cache:"no-store",signal,
+        });
+        if(check.ok){
+          const snapshot:unknown=await check.json();
+          if(snapshot&&typeof snapshot==="object"&&!Array.isArray(snapshot)){
+            const found=snapshot as Record<string,unknown>;
+            if(found.capture_id===row.captureId&&found.operational_registered===true){
+              await markConversionQueue(identity,row.captureId,row.payloadSha256,"synced");
+              return {captureId:row.captureId,kind:"synced",message:"Captura encontrada en Conversión."};
+            }
+            if(found.capture_id===row.captureId&&found.outcome==="review"){
+              await markConversionQueue(identity,row.captureId,row.payloadSha256,"requires_review");
+              return {captureId:row.captureId,kind:"requires_review",
+                message:"Captura recibida para revisión; no registrada operativamente."};
+            }
+          }
+        }
+        if(check.status!==404){
+          return {captureId:row.captureId,kind:"retry",
+            message:"El resultado no pudo conciliarse. No se descarta el registro."};
+        }
+      }catch{
+        return {captureId:row.captureId,kind:"retry",
+          message:"Sin confirmación de conciliación. Registro cifrado conservado."};
+      }
+    }
+    await markConversionQueue(identity,row.captureId,row.payloadSha256,"needs_attention");
+    return {captureId:row.captureId,kind:"blocked",
+      message:"El servidor rechazó la captura ("+response.status+"). Requiere corrección o descarte explícito; no se reintentará automáticamente."};
+  }
   return {captureId:row.captureId,kind:"retry",
     message:"Registro sin confirmación operativa. Conservado para reintento."};
 }
