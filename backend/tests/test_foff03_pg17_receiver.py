@@ -189,6 +189,11 @@ class ConversionOfflinePg17Tests(unittest.IsolatedAsyncioTestCase):
         first=await self.submit(cookie,data)
         self.assertEqual(first.status,202,first.text)
         self.assertFalse(first.json()["operational_registered"])
+        reconciled=await call("GET",f"/api/offline/production/conversion/captures/{data['capture_id']}",cookie=cookie)
+        self.assertEqual(reconciled.status,200,reconciled.text)
+        self.assertEqual(reconciled.json()["outcome"],"review")
+        self.assertEqual(reconciled.json()["payload_sha256"],data["payload_sha256"])
+        self.assertFalse(reconciled.json()["operational_registered"])
         again=await self.submit(cookie,data)
         self.assertEqual(again.status,202,again.text)
         self.assertEqual(self.conn.execute(
