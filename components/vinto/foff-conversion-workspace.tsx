@@ -80,6 +80,9 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   const savedRef=useRef<ConversionDraftRow|null>(null);
   const mutex=useRef<Promise<unknown>>(Promise.resolve());
   const valuesRef=useRef<R>(draft);
+  // One automatic attempt per pending capture after reconnect; ambiguous ACKs
+  // remain queued, never falsely marked as synchronized.
+  const autoSyncAttempted=useRef<Set<string>>(new Set());
   const reloadQueue=useCallback(async()=>{
     setQueue(await listConversionQueue(identity));
   },[identity]);
@@ -157,6 +160,19 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     }catch(e){setMessage("No hay confirmación: "+errorText(e));}
     finally{setSaving(false);}
   };
+  useEffect(()=>{
+    if(!online){autoSyncAttempted.current.clear();return;}
+    const next=queue.find(item=>item.state==="queued"&&!autoSyncAttempted.current.has(item.captureId));
+    if(!next)return;
+    autoSyncAttempted.current.add(next.captureId);
+    let active=true;
+    void syncConversionPending(identity,key,next).then(result=>{
+      if(active){setMessage(result.message);void reloadQueue().catch(error=>setMessage(errorText(error)));}
+    }).catch(error=>{
+      if(active)setMessage("Sin confirmación: "+errorText(error));
+    });
+    return()=>{active=false;};
+  },[online,queue,identity,key,reloadQueue]);
   const pending=queue.filter(item=>item.scopeSnapshotId===row.scopeSnapshotId&&item.formCode===row.formCode);
   const recipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
