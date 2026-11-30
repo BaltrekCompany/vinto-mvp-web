@@ -5,6 +5,7 @@
 import {apiBaseUrl} from "./api.ts";
 import {getCurrentUser} from "./auth-api.ts";
 import type {OfflineVaultIdentity} from "./offline-vault.ts";
+import {conversionResponseGate} from "./foff-conversion-response.ts";
 import {readConversionQueuePayload,markConversionQueue,
   type ConversionQueueRow} from "./foff-conversion-local-queue.ts";
 
@@ -45,8 +46,7 @@ export async function syncConversionPending(
   const data=result as Record<string,unknown>;
   // Only success receipts have a mandatory matching capture id and digest.
   // Standard 403/409/422 FastAPI error bodies contain neither field.
-  if([200,201,202].includes(response.status)&&
-     (data.capture_id!==row.captureId||data.payload_sha256!==row.payloadSha256)){
+  if(conversionResponseGate(response.status,data,row.captureId,row.payloadSha256)==="mismatched_receipt"){
     return {captureId:row.captureId,kind:"retry",message:"Confirmación no conciliable. Revisión requerida."};
   }
   if((response.status===200||response.status===201)&&
