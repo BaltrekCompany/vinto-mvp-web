@@ -69,11 +69,12 @@ export async function syncConversionPending(
           const snapshot:unknown=await check.json();
           if(snapshot&&typeof snapshot==="object"&&!Array.isArray(snapshot)){
             const found=snapshot as Record<string,unknown>;
-            if(found.capture_id===row.captureId&&found.operational_registered===true){
+            // A GET response without a matching digest cannot acknowledge a local payload.
+            if(found.capture_id===row.captureId&&found.payload_sha256===row.payloadSha256&&found.operational_registered===true){
               await markConversionQueue(identity,row.captureId,row.payloadSha256,"synced");
               return {captureId:row.captureId,kind:"synced",message:"Captura encontrada en Conversión."};
             }
-            if(found.capture_id===row.captureId&&found.outcome==="review"){
+            if(found.capture_id===row.captureId&&found.payload_sha256===row.payloadSha256&&found.outcome==="review"){
               await markConversionQueue(identity,row.captureId,row.payloadSha256,"requires_review");
               return {captureId:row.captureId,kind:"requires_review",
                 message:"Captura recibida para revisión; no registrada operativamente."};
