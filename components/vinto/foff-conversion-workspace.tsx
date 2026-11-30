@@ -21,7 +21,7 @@ import {parseConversionDefinition,emptyConversionValues,normalizeConversionValue
   from "@/lib/vinto/foff-conversion-form-schema";
 import {loadConversionDraft,readConversionDraft,saveConversionDraft,resetConversionDraft,
   type ConversionDraftRow} from "@/lib/vinto/foff-conversion-draft-store";
-import {enqueueConversionCapture,listConversionQueue,type ConversionQueueRow}
+import {enqueueConversionCapture,listConversionQueue,readConversionQueuePayload,discardRejectedConversionCapture,type ConversionQueueRow}
   from "@/lib/vinto/foff-conversion-local-queue";
 import {syncConversionPending} from "@/lib/vinto/foff-conversion-sync";
 
@@ -177,6 +177,37 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     }catch(e){setMessage("No se pudo iniciar otra captura: "+errorText(e));}
     finally{setSaving(false);}
   };
+  const handleRejected=async(item:ConversionQueueRow,mode:"edit"|"discard")=>{
+    if(item.state!=="needs_attention"||saving)return;
+    if(!window.confirm(mode==="discard"?
+      "Descartar la copia local rechazada? Esta acción no puede deshacerse.":
+      "Editar la captura rechazada como una NUEVA captura con otro identificador?"))return;
+    setSaving(true);
+    try{
+      if(mode==="edit"){
+        const values=await readConversionQueuePayload(identity,key,item);
+        if(item.scopeSnapshotId!==row.scopeSnapshotId||item.formCode!==row.formCode)
+          throw new Error("foff_conversion_queue_scope");
+        const previous=savedRef.current;
+        if(previous)await resetConversionDraft(identity,previous);
+        const freshId=crypto.randomUUID();
+        const saved=await saveConversionDraft({
+          identity,key,preparationId:row.id,assignmentId:row.assignmentId,
+          machineCode:row.machineCode,formCode:row.formCode,formVersion:row.formVersion,
+          captureId:freshId,expectedRevision:0,values:values.values,
+        });
+        savedRef.current=saved;revisionRef.current=saved.revision;
+        valuesRef.current=values.values;setDraft(values.values);
+        setCaptureId(freshId);setRevision(saved.revision);setDirty(false);
+      }
+      await discardRejectedConversionCapture(identity,item.captureId,item.payloadSha256);
+      await reloadQueue();
+      setMessage(mode==="edit"?
+        "Captura rechazada recuperada como borrador nuevo; revisa los valores antes de enviarlos.":
+        "Copia local rechazada descartada explícitamente.");
+    }catch(e){setMessage("No se completó la operación: "+errorText(e));}
+    finally{setSaving(false);}
+  };
   const setSimple=(field:string,value:string)=>update({...draft,[field]:value});
   return <section className="space-y-4 rounded-xl border bg-white p-4" data-foff-conversion="editor">
     <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
@@ -221,9 +252,15 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     </>}
     {pending.map(item=><div key={item.captureId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
       <span>Captura {item.captureId.slice(0,8)} · {item.state==="queued"?"Pendiente":
-        item.state==="synced"?"Registrada":"Requiere revisión"}</span>
+        item.state==="synced"?"Registrada":item.state==="needs_attention"?"Rechazada: requiere atención":"Requiere revisión"}</span>
       {item.state==="queued"&&<Button size="sm" variant="outline"
         disabled={!online||saving} onClick={()=>void sync(item)}>Sincronizar</Button>}
+      {item.state==="needs_attention"&&<div className="flex gap-2">
+        <Button size="sm" variant="outline" disabled={saving}
+          onClick={()=>void handleRejected(item,"edit")}>Editar como nueva captura</Button>
+        <Button size="sm" variant="outline" disabled={saving}
+          onClick={()=>void handleRejected(item,"discard")}>Descartar copia local</Button>
+      </div>}
     </div>)}
     <p role="status" className="text-sm text-amber-950">{message}</p>
   </section>;
