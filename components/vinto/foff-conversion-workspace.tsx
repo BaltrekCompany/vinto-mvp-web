@@ -298,6 +298,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
   const [opened,setOpened]=useState<OpenForm|null>(null);
   const [preparations,setPreparations]=useState<ProductionPreparationRecord[]>([]);
   const [preparationLabels,setPreparationLabels]=useState<Record<string,string>>({});
+  const [preparationDetails,setPreparationDetails]=useState<Record<string,{article:string;date:string;shift:string;order:string;line:string}>>({});
   const [key,setKey]=useState<CryptoKey|null>(null);
   const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
@@ -321,15 +322,17 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       const items=await listProductionPreparations(owner);
       const conversions=items.filter(p=>p.sectorCode==="CONVERSION");
       const labels:Record<string,string>={};
+      const details:Record<string,{article:string;date:string;shift:string;order:string;line:string}>={};
       for(const item of conversions){
         try{
           const data=await readProductionPreparation(owner,vaultKey,item);
-          labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)} · preparación ${item.id.slice(0,8)}`;
+          details[item.id]={article:data.articleCode,date:data.operatingDate,shift:data.shiftCode,order:data.workOrderId,line:data.lineId};
+          labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)}`;
         }catch{
           labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
         }
       }
-      setPreparationLabels(labels);
+      setPreparationLabels(labels);setPreparationDetails(details);
       setIdentity(owner);setKey(vaultKey);setPreparations(conversions);
       setPassphrase("");
     }catch(e){setMessage("No se pudo abrir el perfil cifrado: "+errorText(e));}
@@ -367,13 +370,15 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
   const machines=conversionLocalMachines(preparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
   const visiblePreparations=conversionLocalForms(preparations,activeMachine);
-  return <main className="mx-auto max-w-4xl space-y-5 p-4 text-slate-900" data-foff-conversion="workspace">
-    <header className="flex items-center justify-between gap-3">
-      <div><h2 className="text-xl font-bold">Front operativo · Offline</h2>
-        <p className="text-sm text-slate-600">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
-      <Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" onClick={onExit}>Volver</Button>
+  return <main className="min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8" data-foff-conversion="workspace">
+    <div className="mx-auto max-w-5xl space-y-5">
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">
+      <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">VINTO · Producción digital</p>
+        <h2 className="mt-1 text-2xl font-bold text-white">Front operativo · Offline</h2>
+        <p className="mt-1 text-sm text-emerald-100">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
+      <Button variant="outline" className="shrink-0 border-white/40 bg-white text-[#123f32] hover:bg-emerald-50 hover:text-[#123f32]" onClick={onExit}>Volver</Button>
     </header>
-    {!key?<section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
+    {!key?<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
       <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
       <label className="block text-sm">Operador con preparación previa
         <select className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900" value={selected?.id??""}
@@ -388,28 +393,44 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
       {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Conversión iniciada y usa «Preparar en este dispositivo». Hasta entonces no es posible capturar offline.</p>}
     </section>:<>
-      <section aria-label="Módulos operativos" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
+      <section aria-label="Módulos operativos" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
         <h3 className="font-semibold">1. Selecciona el módulo</h3>
         <div className="flex flex-wrap gap-2">
           {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
-            variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-slate-900 text-white hover:bg-slate-800":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
+            variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
         </div>
         {moduleCode!=="CONVERSION"&&<p role="status" className="text-sm text-amber-900">La captura offline de este módulo todavía no está habilitada. Primera entrega: Conversión.</p>}
       </section>
       {moduleCode==="CONVERSION"&&<>
-        <section aria-label="Máquinas preparadas" className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
+        <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
           <h3 className="font-semibold">2. Selecciona la máquina</h3>
           {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Conversión preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
             {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
-              className={activeMachine===code?"bg-slate-900 text-white hover:bg-slate-800":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"}
+              className={activeMachine===code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"}
               onClick={()=>{setMachineCode(code);setOpened(null);}}>{code.replaceAll("_"," ")}</Button>)}
           </div>}
         </section>
-        <section aria-label="Formularios firmados" className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
+        <section aria-label="Formularios firmados" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
           <h3 className="font-semibold">3. Formularios preparados ({visiblePreparations.length})</h3>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {visiblePreparations.map(row=><Button key={row.id} type="button" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={busy}
-              onClick={()=>void open(row)}><span className="block text-left">{row.formCode} · versión {row.formVersion}<span className="block text-xs whitespace-normal break-words text-slate-700">{preparationLabels[row.id]??`Preparación ${row.id.slice(0,8)}`}</span></span></Button>)}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {visiblePreparations.map(row=>{
+              const detail=preparationDetails[row.id];
+              const name=({"VINTO-P1-11":"Consumo de bobinas","VINTO-P1-12":"Producción diaria de papel higiénico","VINTO-P1-13":"Producción de servilletas","VINTO-P1-16":"Registro de control de merma"} as Record<string,string>)[row.formCode]??"Formulario de Conversión";
+              return <button key={row.id} type="button" disabled={busy} onClick={()=>void open(row)}
+                className="group flex min-h-[210px] min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-left text-slate-950 shadow-sm transition-colors hover:border-[#146b4f] hover:bg-emerald-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146b4f] disabled:cursor-not-allowed disabled:opacity-60">
+                <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">Preparado para offline</span>
+                <span className="block w-full min-w-0">
+                  <span className="block text-base font-bold leading-snug text-slate-950">{name}</span>
+                  <span className="mt-1 block text-sm text-slate-600">{row.formCode} · v{row.formVersion}</span>
+                </span>
+                {detail?<span className="grid w-full min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-xs text-slate-700">
+                  <span className="min-w-0"><strong className="block text-slate-900">Artículo</strong>{detail.article}</span>
+                  <span className="min-w-0"><strong className="block text-slate-900">Turno y fecha</strong>{detail.shift} · {detail.date}</span>
+                  <span className="col-span-2 min-w-0"><strong className="block text-slate-900">OT / línea</strong><span className="break-all">{detail.order.slice(0,8)} / {detail.line.slice(0,8)}</span></span>
+                </span>:<span className="w-full min-w-0 break-words text-xs text-amber-900">{preparationLabels[row.id]??"Datos operativos no disponibles"}</span>}
+                <span className="mt-auto block w-full border-t border-emerald-200 pt-3 text-sm font-semibold text-[#146b4f]">Abrir formulario offline</span>
+              </button>;
+            })}
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
@@ -419,5 +440,6 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       Sin Internet: los borradores permanecen cifrados. Se requiere iniciar sesión online para sincronizar.
     </p>}
     {message&&<p role="status" className="text-sm text-amber-900">{message}</p>}
+    </div>
   </main>;
 }
