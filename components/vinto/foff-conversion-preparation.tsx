@@ -27,7 +27,7 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
         assignmentId,machineCode,formCode:selected.code,formVersion:selected.version,
         localPassphrase:passphrase,
       });
-      setMessage(`Preparación cifrada almacenada en este dispositivo: ${saved.formCode}. La captura offline todavía está en validación.`);
+      setMessage(`Preparación cifrada almacenada en este dispositivo: ${saved.formCode}. Para capturar sin conexión, abre Front operativo Offline y desbloquea la clave local.`);
     }catch(error){
       const detail=error instanceof Error?error.message:"";
       setMessage(detail.includes("not_enabled")||detail.includes("capture_not_enabled")?
@@ -46,7 +46,7 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
   };
   return <section data-foff-conversion="preparation" className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
     <h3 className="font-semibold text-slate-900">Preparación de Conversión sin conexión</h3>
-    <p className="text-sm text-slate-700">Usa únicamente la OT y línea iniciadas por Supervisión. Esta preparación no envía registros ni sustituye las fichas actuales.</p>
+    <p className="text-sm text-slate-700">Usa únicamente la OT y línea iniciadas por Supervisión. Esta preparación guarda el formulario cifrado para trabajar sin Internet; no envía capturas por sí sola.</p>
     <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
       <label className="flex-1 text-sm font-medium text-slate-800">Formulario
         <select className="mt-1 w-full rounded-md border border-slate-300 bg-white p-2" value={selected?.code??""}
@@ -63,6 +63,6 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
         {busy?"Verificando...":"Preparar en este dispositivo"}
       </Button>
     </div>
-    <p role="status" className="text-sm text-amber-950">{message||"Preparación disponible solo con Internet y autorización vigente. El modo de captura offline sigue desactivado."}</p>
+    <p role="status" className="text-sm text-amber-950">{message||"La preparación requiere Internet y autorización vigente. La captura offline depende de la habilitación del servidor."}</p>
   </section>;
 }
