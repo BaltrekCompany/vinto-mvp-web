@@ -59,7 +59,7 @@ def _enabled():
 
 
 def _seed():
-    secret=settings.offline_rebobinado_preparation_signing_seed_hex
+    secret=settings.offline_conversion_preparation_signing_seed_hex
     if not secret or not re.fullmatch("[0-9a-fA-F]{64}",secret.get_secret_value()):
         raise HTTPException(503,"Firma de preparación no disponible")
     return secret.get_secret_value()
@@ -175,7 +175,7 @@ def _verified_capture_authority(body:OfflineRebobinadoIn,user:AuthenticatedUser)
     context=body.preparation["payload"]["context"]
     if p["reference_sha256"]!=context["reference_sha256"]:
         raise HTTPException(409,"Referencias de autoridad no coinciden")
-    secret=settings.offline_rebobinado_capture_signing_seed_hex
+    secret=settings.offline_conversion_capture_signing_seed_hex
     if secret is None:
         raise HTTPException(503,"Semilla de captura no configurada")
     try:
