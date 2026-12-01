@@ -25,6 +25,7 @@ import {enqueueConversionCapture,listConversionQueue,readConversionQueuePayload,
   from "@/lib/vinto/foff-conversion-local-queue";
 import {syncConversionPending} from "@/lib/vinto/foff-conversion-sync";
 import {conversionLocalMachines,conversionLocalForms} from "@/lib/vinto/foff-conversion-local-navigation";
+import {RebobinadoOfflineWorkspace} from "@/components/vinto/foff-rebobinado-workspace";
 
 type R=Record<string,unknown>;
 const object=(v:unknown):v is R=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -399,8 +400,9 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
           {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
             variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
         </div>
-        {moduleCode!=="CONVERSION"&&<p role="status" className="text-sm text-amber-900">La captura offline de este módulo todavía no está habilitada. Primera entrega: Conversión.</p>}
+        {moduleCode==="BOBINAS"&&<p role="status" className="text-sm text-amber-900">La captura offline de Bobinas todavía no está habilitada. Conversión y Rebobinado tienen flujos separados.</p>}
       </section>
+      {moduleCode==="REBOBINADO"&&<RebobinadoOfflineWorkspace online={online} onExit={onExit} currentUserId={currentUserId} embedded/>}
       {moduleCode==="CONVERSION"&&<>
         <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
           <h3 className="font-semibold">2. Selecciona la máquina</h3>
