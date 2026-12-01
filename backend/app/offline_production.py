@@ -235,7 +235,7 @@ def prepare_rebobinado_context(
     response.headers["Cache-Control"] = "no-store"
     if not settings.offline_rebobinado_preparation_enabled:
         raise HTTPException(status_code=503, detail="Preparación de Conversión no habilitada")
-    seed = settings.offline_rebobinado_preparation_signing_seed_hex
+    seed = settings.offline_conversion_preparation_signing_seed_hex
     if seed is None or not re.fullmatch(r"[a-fA-F0-9]{64}", seed.get_secret_value()):
         raise HTTPException(status_code=503, detail="Firma de preparación no disponible")
     if body.form_code not in REBOBINADO_CODES:
@@ -309,7 +309,7 @@ def prepare_rebobinado_context(
     )
     capture_authority = None
     if settings.offline_rebobinado_capture_enabled:
-        capture_seed = settings.offline_rebobinado_capture_signing_seed_hex
+        capture_seed = settings.offline_conversion_capture_signing_seed_hex
         if capture_seed is None:
             raise HTTPException(503, detail="Autoridad de captura no configurada")
         try:
