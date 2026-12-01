@@ -36,7 +36,7 @@ type OpenForm=Readonly<{
   preparation:VerifiedRebobinadoPreparation;capture:VerifiedRebobinadoCapture;
   definition:RebobinadoDefinition;references:R;envelope:R;authority:R;
 }>;
-type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null}>;
+type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null;embedded?:boolean}>;
 
 function Field({field,value,onChange,disabled=false,options}:{
   field:RebobinadoField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
@@ -291,7 +291,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   </section>;
 }
 
-export function RebobinadoOfflineWorkspace({online,onExit,currentUserId}:Props){
+export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded=false}:Props){
   const [profiles,setProfiles]=useState<RebobinadoOfflineProfile[]>([]);
   const [choice,setChoice]=useState("");
   const [passphrase,setPassphrase]=useState("");
@@ -303,7 +303,7 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId}:Props){
   const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
-  const [moduleCode,setModuleCode]=useState("REBOBINADO");
+
   const [machineCode,setMachineCode]=useState("");
   useEffect(()=>{
     let active=true;
@@ -370,14 +370,14 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId}:Props){
   const machines=rebobinadoLocalMachines(preparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
   const visiblePreparations=rebobinadoLocalForms(preparations,activeMachine);
-  return <main className="min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8" data-foff-rebobinado="workspace">
+  return <main className={embedded?"w-full text-slate-950":"min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8"} data-foff-rebobinado="workspace">
     <div className="mx-auto max-w-5xl space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">
+    {!embedded&&<header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">
       <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">VINTO · Producción digital</p>
         <h2 className="mt-1 text-2xl font-bold text-white">Front operativo · Offline</h2>
         <p className="mt-1 text-sm text-emerald-100">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
       <Button variant="outline" className="shrink-0 border-white/40 bg-white text-[#123f32] hover:bg-emerald-50 hover:text-[#123f32]" onClick={onExit}>Volver</Button>
-    </header>
+    </header>}
     {!key?<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
       <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
       <label className="block text-sm">Operador con preparación previa
@@ -391,31 +391,23 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId}:Props){
           value={passphrase} onChange={e=>setPassphrase(e.target.value)}/>
       </label>
       <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
-      {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Conversión iniciada y usa «Preparar en este dispositivo». Hasta entonces no es posible capturar offline.</p>}
+      {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Rebobinado iniciada y usa «Preparar todos los formularios». Hasta entonces no es posible capturar offline.</p>}
     </section>:<>
-      <section aria-label="Módulos operativos" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-        <h3 className="font-semibold">1. Selecciona el módulo</h3>
-        <div className="flex flex-wrap gap-2">
-          {([{code:"REBOBINADO",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
-            variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
-        </div>
-        {moduleCode!=="REBOBINADO"&&<p role="status" className="text-sm text-amber-900">La captura offline de este módulo todavía no está habilitada. Primera entrega: Conversión.</p>}
-      </section>
-      {moduleCode==="REBOBINADO"&&<>
+
         <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">2. Selecciona la máquina</h3>
-          {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Conversión preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
+          <h3 className="font-semibold">{embedded?"Máquinas preparadas de Rebobinado":"2. Selecciona la máquina"}</h3>
+          {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Rebobinado preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
             {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
               className={activeMachine===code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"}
               onClick={()=>{setMachineCode(code);setOpened(null);}}>{code.replaceAll("_"," ")}</Button>)}
           </div>}
         </section>
         <section aria-label="Formularios firmados" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">3. Formularios preparados ({visiblePreparations.length})</h3>
+          <h3 className="font-semibold">{embedded?"Formularios preparados de Rebobinado":"3. Formularios preparados"} ({visiblePreparations.length})</h3>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {visiblePreparations.map(row=>{
               const detail=preparationDetails[row.id];
-              const name=({"VINTO-P1-11":"Consumo de bobinas","VINTO-P1-12":"Producción diaria de papel higiénico","VINTO-P1-13":"Producción de servilletas","VINTO-P1-16":"Registro de control de merma"} as Record<string,string>)[row.formCode]??"Formulario de Conversión";
+              const name=({"VINTO-P1-07":"Registro de producción de bobinas rebobinadas","VINTO-P1-30":"Producción Perichun"} as Record<string,string>)[row.formCode]??"Formulario de Rebobinado";
               return <button key={row.id} type="button" disabled={busy} onClick={()=>void open(row)}
                 className="group flex min-h-[210px] min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-left text-slate-950 shadow-sm transition-colors hover:border-[#146b4f] hover:bg-emerald-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146b4f] disabled:cursor-not-allowed disabled:opacity-60">
                 <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">Preparado para offline</span>
@@ -434,7 +426,6 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId}:Props){
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
-      </>}
     </>}
     {!online&&<p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
       Sin Internet: los borradores permanecen cifrados. Se requiere iniciar sesión online para sincronizar.
