@@ -19,6 +19,9 @@ from app.production_access import production_machines
 from app.foff_conversion_preparation import sign_conversion_preparation, conversion_preparation_public_pin, CONVERSION_CODES
 from app.foff_conversion_references import conversion_reference_bundle, ConversionReferencesUnavailable
 from app.foff_conversion_capture_authority import sign_conversion_capture_authority, public_pin as capture_public_pin
+from app.foff_rebobinado_preparation import sign_rebobinado_preparation, REBOBINADO_CODES
+from app.foff_rebobinado_references import rebobinado_reference_bundle, RebobinadoReferencesUnavailable
+from app.foff_rebobinado_capture_authority import sign_rebobinado_capture_authority
 from app.assignments import service as assignment_service, execution_read
 from app.authz import visibility
 from app.authz.engine import authorize
@@ -201,6 +204,116 @@ def prepare_conversion_context(
             raise HTTPException(503, detail="Autoridad de captura no configurada")
         try:
             capture_authority = sign_conversion_capture_authority(
+                seed_hex=capture_seed.get_secret_value(), user_id=str(user.user_id),
+                device_key=device_key, snapshot_id=envelope["payload"]["snapshot_id"],
+                assignment_id=str(a.id), machine_code=a.machine_code,
+                form_code=body.form_code, form_version=decision.effective_version,
+                grant_id=str(decision.grant_id),
+                reference_sha256=reference_package["sha256"],
+            )
+        except ValueError as exc:
+            raise HTTPException(503, detail="Autoridad de captura no disponible") from exc
+    return {"envelope": envelope, "captureAuthority": capture_authority,
+            "referencePackage": reference_package["bundle"],
+            "captureEnabled": capture_authority is not None}
+
+
+class RebobinadoPreparationIn(BaseModel):
+    device_key: uuid.UUID
+    assignment_id: uuid.UUID
+    form_code: str
+
+
+@router.post("/rebobinado/prepare")
+def prepare_rebobinado_context(
+    body: RebobinadoPreparationIn,
+    response: Response,
+    user: AuthenticatedUser = Depends(require_permission(PRODUCTION_CAPTURE)),
+    connection=Depends(get_connection),
+):
+    """Read-only and fail closed. Does not issue CAPTURE authority."""
+    response.headers["Cache-Control"] = "no-store"
+    if not settings.offline_rebobinado_preparation_enabled:
+        raise HTTPException(status_code=503, detail="Preparación de Conversión no habilitada")
+    seed = settings.offline_conversion_preparation_signing_seed_hex
+    if seed is None or not re.fullmatch(r"[a-fA-F0-9]{64}", seed.get_secret_value()):
+        raise HTTPException(status_code=503, detail="Firma de preparación no disponible")
+    if body.form_code not in REBOBINADO_CODES:
+        raise HTTPException(status_code=422, detail="Formulario no admitido")
+    device_key = str(body.device_key)
+    if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", device_key, re.I):
+        raise HTTPException(status_code=422, detail="Dispositivo inválido")
+    with connection.transaction():
+        connection.execute("SET TRANSACTION READ ONLY")
+        device = connection.execute(
+            "SELECT active FROM vinto_master.device WHERE external_key=%s",
+            (device_key,),
+        ).fetchone()
+        if device is None or device[0] is not True:
+            raise HTTPException(status_code=403, detail="Dispositivo no habilitado")
+        machine_scope = visibility.authorized_production_machine_codes(connection, user)
+        candidates = assignment_service.list_operational_lines(
+            connection, sectors=user.sectors, machine_codes=machine_scope)
+        matched = [item for item in candidates if str(item.assignment.id) == str(body.assignment_id)]
+        if len(matched) != 1 or matched[0].stale is not False:
+            raise HTTPException(status_code=409, detail="Asignación no disponible")
+        a = matched[0].assignment
+        if a.status != "active":
+            raise HTTPException(status_code=409, detail="Asignación no activa")
+        if settings.work_order_line_execution_enabled:
+            status = execution_read.read_machine_execution(
+                connection, machine_code=a.machine_code, sectors=user.sectors,
+                machine_codes=machine_scope)
+            if not any(str(x["assignment_id"]) == str(a.id) and x["status"] == "in_production"
+                       for x in status["assignments"]):
+                raise HTTPException(status_code=409, detail="Línea no iniciada")
+        decision = authorize(connection, user, Operation.PRODUCTION_CAPTURE,
+                             a.machine_code, body.form_code, lock=False)
+        if not decision.allowed or decision.grant_id is None or decision.effective_version is None:
+            raise HTTPException(status_code=403, detail="Concesión no vigente")
+        # Timestamp and effective operational shift are server-managed.
+        context = {
+            "assignment_id": str(a.id),
+            "work_order_id": str(a.work_order_id),
+            "line_id": str(a.line.id),
+            "machine_code": a.machine_code,
+            "form_code": body.form_code,
+            "form_version": decision.effective_version,
+            "article_code": a.line.article_code,
+            "shift_code": a.shift_code,
+            "operating_date": a.operating_date.isoformat(),
+        }
+        try:
+            machine_row = connection.execute(
+                "SELECT id FROM vinto_master.machine WHERE code=%s AND active=true",
+                (a.machine_code,),
+            ).fetchone()
+            if machine_row is None:
+                raise RebobinadoReferencesUnavailable("machine_unavailable")
+            reference_package = rebobinado_reference_bundle(
+                connection,
+                machine_id=machine_row[0],
+                machine_code=a.machine_code,
+                article_code=a.line.article_code,
+                form_code=body.form_code,
+                form_version=decision.effective_version,
+            )
+        except RebobinadoReferencesUnavailable:
+            raise HTTPException(status_code=409, detail="Referencias de formulario no disponibles")
+        context["reference_sha256"] = reference_package["sha256"]
+        digest = hashlib.sha256(_canonical(context)).hexdigest()
+        signed_context = {**context, "context_digest": digest}
+    envelope = sign_rebobinado_preparation(
+        seed_hex=seed.get_secret_value(), user_id=str(user.user_id),
+        device_key=device_key, context=signed_context,
+    )
+    capture_authority = None
+    if settings.offline_rebobinado_capture_enabled:
+        capture_seed = settings.offline_conversion_capture_signing_seed_hex
+        if capture_seed is None:
+            raise HTTPException(503, detail="Autoridad de captura no configurada")
+        try:
+            capture_authority = sign_rebobinado_capture_authority(
                 seed_hex=capture_seed.get_secret_value(), user_id=str(user.user_id),
                 device_key=device_key, snapshot_id=envelope["payload"]["snapshot_id"],
                 assignment_id=str(a.id), machine_code=a.machine_code,

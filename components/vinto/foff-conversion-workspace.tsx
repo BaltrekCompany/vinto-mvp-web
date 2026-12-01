@@ -25,6 +25,7 @@ import {enqueueConversionCapture,listConversionQueue,readConversionQueuePayload,
   from "@/lib/vinto/foff-conversion-local-queue";
 import {syncConversionPending} from "@/lib/vinto/foff-conversion-sync";
 import {conversionLocalMachines,conversionLocalForms} from "@/lib/vinto/foff-conversion-local-navigation";
+import {RebobinadoOfflineWorkspace} from "@/components/vinto/foff-rebobinado-workspace";
 
 type R=Record<string,unknown>;
 const object=(v:unknown):v is R=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -378,7 +379,16 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
         <p className="mt-1 text-sm text-emerald-100">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
       <Button variant="outline" className="shrink-0 border-white/40 bg-white text-[#123f32] hover:bg-emerald-50 hover:text-[#123f32]" onClick={onExit}>Volver</Button>
     </header>
-    {!key?<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
+      <section aria-label="Módulos operativos" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
+        <h3 className="font-semibold">1. Selecciona el módulo</h3>
+        <div className="flex flex-wrap gap-2">
+          {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
+            variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
+        </div>
+        {moduleCode==="BOBINAS"&&<p role="status" className="text-sm text-amber-900">La captura offline de Bobinas todavía no está habilitada. Conversión y Rebobinado tienen flujos separados.</p>}
+      </section>
+
+    {moduleCode==="REBOBINADO"?<RebobinadoOfflineWorkspace online={online} onExit={onExit} currentUserId={currentUserId} embedded/>:moduleCode==="BOBINAS"?<p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">Bobinas Offline todavía no está habilitado.</p>:!key?<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
       <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
       <label className="block text-sm">Operador con preparación previa
         <select className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900" value={selected?.id??""}
@@ -393,14 +403,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
       {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Conversión iniciada y usa «Preparar en este dispositivo». Hasta entonces no es posible capturar offline.</p>}
     </section>:<>
-      <section aria-label="Módulos operativos" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-        <h3 className="font-semibold">1. Selecciona el módulo</h3>
-        <div className="flex flex-wrap gap-2">
-          {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
-            variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
-        </div>
-        {moduleCode!=="CONVERSION"&&<p role="status" className="text-sm text-amber-900">La captura offline de este módulo todavía no está habilitada. Primera entrega: Conversión.</p>}
-      </section>
+      
       {moduleCode==="CONVERSION"&&<>
         <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
           <h3 className="font-semibold">2. Selecciona la máquina</h3>
