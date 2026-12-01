@@ -29,3 +29,21 @@ Preparar **en una sola acción todos los formularios autorizados** de la máquin
 ## Estado
 
 `FOFF04_FOUNDATION=IN_PROGRESS`; `FOFF04_CAPTURE_ENABLED=NO`; `FOFF04_DEPLOY=NOT_AUTHORIZED` hasta completar el contrato servidor-cliente y los controles de integridad. No se crean infraestructuras QA de candidatos ni se pide al usuario repetir permisos o pasos.
+
+
+## Avance de implementación — 01/12/2026
+
+**Implementado en rama FOFF-04, sin despliegue:**
+
+1. **Backend:** firma separada por dominio criptográfico para preparación y autoridad de Rebobinado, reutilizando únicamente las mismas claves públicas de firma previamente enroladas (sin rotarlas); endpoint `POST /api/offline/production/rebobinado/prepare`; receptor idempotente `POST/GET /api/offline/production/rebobinado/captures` con comprobaciones de autor, dispositivo, concesión, contexto, fecha/turno y recibo de revisión duradero.
+2. **Flags independientes y apagados por defecto:** `OFFLINE_REBOBINADO_PREPARATION_ENABLED=false`, `OFFLINE_REBOBINADO_CAPTURE_ENABLED=false`; ambos se activan exclusivamente durante el despliegue controlado de Claude Code, tras CI PASS y backup.
+3. **Persistencia:** nueva migración aditiva `0034_offline_rebobinado_review.sql` con recibos 202 inmutables y privilegio mínimo; incluidas garantías estáticas de checksum.
+4. **Cliente:** preparación conjunta de P1-07/P1-30 por máquina/línea iniciada, perfil local de Rebobinado aislado, desbloqueo con clave local sin persistirla en claro, paquete de preparación cifrado, definición de formulario desde referencias firmadas, autoguardado, cola cifrada inmutable, sincronización/reconciliación y tarjetas responsivas. Front operativo permite elegir Rebobinado incluso sin un perfil previo de Conversión.
+5. **P1-07:** el receptor vuelve a usar `capture_service.submit_production_capture` dentro de bloqueo por identificador y transacción, **no** una ruta paralela de creación de crías. La implementación central llama `rewinding_children.create_children` solo cuando se crea la captura; un retry de la misma captura se reconcilia sin volver a insertar crías.
+6. **Pruebas agregadas:** navegación por sector y versión, firmado/alteración de contexto, autoridad independiente, perfiles/borradores cifrados, cola, respuesta y controles del receptor.
+
+**Alcance real de verificación:** se está ejecutando CI del PR #282. La presencia de código y pruebas nuevas **no equivale** a CI PASS ni a prueba productiva. En la VPS continúa activo el release de Conversión `19e4eafb` hasta la autorización del E2-D2 de Rebobinado. No habilitar flags ni ejecutar migración 0034 de manera aislada antes de obtener artefacto SHA exacto y respaldo.
+
+**Criterio de salida a testers:** workflows aplicables PASS, migración reversible mediante restauración, control de firma y permisos PASS, comprobación de no duplicación de crías P1-07 PASS, E2-D2 exacto, despliegue con Claude Code y pruebas reales de preparación conjunta/cola/reconexión en dispositivos con datos ficticios. No crear ambientes QA de candidatos.
+
+**Estado:** `FOFF04_IMPLEMENTATION=IN_PROGRESS`, `FOFF04_CI=PENDING`, `FOFF04_PRODUCTION=NOT_DEPLOYED`.
