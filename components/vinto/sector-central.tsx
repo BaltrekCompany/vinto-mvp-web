@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ConversionOfflinePreparation } from "@/components/vinto/foff-conversion-preparation";
+import { RebobinadoOfflinePreparation } from "@/components/vinto/foff-rebobinado-preparation";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -178,6 +179,12 @@ function Execution({ code, sector, canCapture, canReadAssignments, onOpenForm, s
         {code === "CONVERSION" && canCapture && view.status === "ready" && state.kind === "check" && state.check.ok &&
          snapshot !== null && selectedContextAllowed(snapshot,view.data,state.check.context.assignmentId) &&
          <ConversionOfflinePreparation key={scope+":"+machine.code+":"+state.check.context.assignmentId}
+           assignmentId={state.check.context.assignmentId} machineCode={machine.code}
+           offers={forms.filter(x=>x.form.eligible===true&&x.screen!==null)
+             .map(x=>({code:x.form.code,name:x.form.name,version:x.form.version_number}))}/>}
+        {code === "REBOBINADO" && canCapture && view.status === "ready" && state.kind === "check" && state.check.ok &&
+         snapshot !== null && selectedContextAllowed(snapshot,view.data,state.check.context.assignmentId) &&
+         <RebobinadoOfflinePreparation key={scope+":"+machine.code+":"+state.check.context.assignmentId}
            assignmentId={state.check.context.assignmentId} machineCode={machine.code}
            offers={forms.filter(x=>x.form.eligible===true&&x.screen!==null)
              .map(x=>({code:x.form.code,name:x.form.name,version:x.form.version_number}))}/>}
