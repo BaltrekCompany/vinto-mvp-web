@@ -52,7 +52,7 @@ def fixture():
 
 
 def check(user,body):
-    with patch("app.foff_rebobinado_sync_router.settings.offline_rebobinado_preparation_signing_seed_hex",
+    with patch("app.foff_rebobinado_sync_router.settings.offline_conversion_preparation_signing_seed_hex",
                SecretStr("01"*32)):
         return _verified_preparation(body,user)
 
@@ -96,7 +96,7 @@ def test_disabled_capture_does_not_access_database():
 
 def test_separate_capture_authority_required_and_not_interchangeable():
     user,body=fixture()
-    with patch("app.foff_rebobinado_sync_router.settings.offline_rebobinado_capture_signing_seed_hex",
+    with patch("app.foff_rebobinado_sync_router.settings.offline_conversion_capture_signing_seed_hex",
                SecretStr("02"*32)):
         with pytest.raises(HTTPException) as missing:
             _verified_capture_authority(body,user)
