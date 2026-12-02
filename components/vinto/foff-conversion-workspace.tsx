@@ -9,6 +9,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {getDeviceKey} from "@/lib/vinto/device";
 import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
+import {materialOptionsFor} from "@/lib/vinto/p1-11-v3";
 import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
 import {listConversionOfflineProfiles,type ConversionOfflineProfile} from "@/lib/vinto/foff-conversion-profile";
 import {listProductionPreparations,readProductionPreparation,type ProductionPreparationRecord}
@@ -178,8 +179,12 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     return()=>{active=false;};
   },[online,queue,identity,key,reloadQueue]);
   const pending=queue.filter(item=>item.scopeSnapshotId===row.scopeSnapshotId&&item.formCode===row.formCode);
-  const materialLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
+  // Present exactly the names used by the online recipe, but only for codes
+  // explicitly included in this signed article-specific offline bundle.
+  const recipeLabels=Object.fromEntries(materialOptionsFor(opened.articleCode).map(item=>[item.code,item.name]));
+  const signedLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
     ?Object.fromEntries(Object.entries(references.references.recipe_material_labels).filter((entry):entry is [string,string]=>typeof entry[1]==="string")):{};
+  const materialLabels:Readonly<Record<string,string>>={...signedLabels,...recipeLabels};
   const recipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
 

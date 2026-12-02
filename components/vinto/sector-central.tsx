@@ -186,7 +186,7 @@ function Execution({ code, sector, canCapture, canReadAssignments, onOpenForm, s
          snapshot !== null && selectedContextAllowed(snapshot,view.data,state.check.context.assignmentId) &&
          <RebobinadoOfflinePreparation key={scope+":"+machine.code+":"+state.check.context.assignmentId}
            assignmentId={state.check.context.assignmentId} machineCode={machine.code}
-           offers={forms.filter(x=>x.form.eligible===true&&x.screen!==null)
+           offers={forms.filter(x=>x.form.eligible===true)
              .map(x=>({code:x.form.code,name:x.form.name,version:x.form.version_number}))}/>}
         <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{forms.length === 0
             ? <p className="rounded-2xl border bg-white p-5 text-sm text-slate-700 md:col-span-2 xl:col-span-3">

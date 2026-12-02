@@ -10,6 +10,7 @@ on:
       - 'backend/app/foff_conversion_preparation.py'
       - 'backend/migrations/0033_offline_conversion_review.sql'
       - 'backend/migrations/0032_rewinding_export_backend.sql'
+      - 'backend/migrations/0035_rebobinado_p110_review.sql'
       - 'backend/app/capture_service.py'
       - 'backend/app/production_pallets.py'
   workflow_dispatch:
@@ -58,21 +59,36 @@ jobs:
           with psycopg.connect(os.environ["TEST_ADMIN_DATABASE_URL"], autocommit=True) as db:
               db.execute("CREATE ROLE vinto_app NOLOGIN")
           PY
-      - name: Validate RBE 0032, FOFF 0033 and Rebobinado 0034 migration order
+      - name: Validate additive RBE/FOFF migrations 0032 through 0035
         working-directory: backend
         run: |
           python -B - <<'PY'
           from migrate import read_migrations
           migrations=read_migrations()
-          assert [migration.filename for migration in migrations[-3:]]==[
+          assert [migration.filename for migration in migrations[-4:]]==[
               "0032_rewinding_export_backend.sql",
               "0033_offline_conversion_review.sql",
               "0034_offline_rebobinado_review.sql",
+              "0035_rebobinado_p110_review.sql",
           ]
-          print("RBE0032_FOFF0033_FOFF0034=PASS")
+          print("RBE0032_FOFF0033_FOFF0034_FOFF0035=PASS")
           PY
           python -B prepare_test_db.py
           python -B migrate.py --target test --check
+          python -B - <<'PY'
+          import os, psycopg
+          with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as db:
+              rows=db.execute("""
+                  SELECT pg_get_constraintdef(oid)
+                  FROM pg_constraint
+                  WHERE conrelid='vinto_txn.offline_rebobinado_review'::regclass
+                    AND conname='offline_rebobinado_review_form_code_check'
+              """).fetchall()
+              assert len(rows)==1, rows
+              definition=rows[0][0]
+              assert all(code in definition for code in ('VINTO-P1-07','VINTO-P1-10','VINTO-P1-30')), definition
+              print("FOFF05_P110_REVIEW_PG17=PASS")
+          PY
       - name: FOFF03 receiver real HTTP, PG17, 201/200/202, pallets
         working-directory: backend
         run: |
