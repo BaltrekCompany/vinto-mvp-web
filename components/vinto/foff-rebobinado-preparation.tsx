@@ -9,7 +9,8 @@ import {Button} from "@/components/ui/button";
 import {prepareRebobinadoForm} from "@/lib/vinto/foff-rebobinado-prepare";
 import {getCurrentUser} from "@/lib/vinto/auth-api";
 import {getDeviceKey} from "@/lib/vinto/device";
-import {listProductionPreparations} from "@/lib/vinto/foff-production-preparation-store";
+import {listProductionPreparations,readProductionPreparation} from "@/lib/vinto/foff-production-preparation-store";
+import {vintoOperatingDay} from "@/lib/vinto/foff-active-preparations";
 import {getRebobinadoOfflineProfile} from "@/lib/vinto/foff-rebobinado-profile";
 import {unlockLocalVault} from "@/lib/vinto/offline-vault";
 
@@ -25,7 +26,7 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
   const prepare=async()=>{
     if(busy||passphrase.length<16)return;
     setBusy(true);setMessage("");
-    let completed=0;
+    let completed=0,reused=0;
     const errors:string[]=[];
     try{
       if(typeof navigator!=="undefined"&&!navigator.onLine)
@@ -37,10 +38,44 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
       const current=await getRebobinadoOfflineProfile(identity);
       // An existing device must be unlocked before saying its prepared forms
       // are usable. Never cache the key or passphrase between sessions.
-      if(current)await unlockLocalVault(current.vaultRecord,passphrase);
+      const vaultKey=current?await unlockLocalVault(current.vaultRecord,passphrase):null;
+      // Only reuse an already locally unlocked, signed preparation for this
+      // assignment/form/version while its original 12-hour authority is current.
+      // Do not delete older snapshots, drafts or pending captures.
+      const prepared=vaultKey?await listProductionPreparations(identity):[];
+      const today=vintoOperatingDay(Date.now());
+      const reusable=new Set<string>();
+      if(vaultKey){
+        for(const row of prepared){
+          if(row.assignmentId!==assignmentId.toLowerCase()||
+             row.machineCode!==machineCode||row.sectorCode!=="REBOBINADO")continue;
+          try{
+            const saved=await readProductionPreparation(identity,vaultKey,row);
+            const raw=saved.referenceData.preparationEnvelope;
+            const authority=saved.referenceData.captureAuthority;
+            const prep=raw&&typeof raw==="object"&&"payload" in raw ?raw.payload:null;
+            const capture=authority&&typeof authority==="object"&&"payload" in authority?authority.payload:null;
+            if(!prep||typeof prep!=="object"||!capture||typeof capture!=="object")continue;
+            const p=prep as Record<string,unknown>,c=capture as Record<string,unknown>;
+            const started=Date.parse(String(p.issued_at)),expiry=Date.parse(String(p.expires_at));
+            const capStart=Date.parse(String(c.issued_at)),capExpiry=Date.parse(String(c.expires_at));
+            const now=Date.now();
+            if(saved.operatingDate===today&&p.context&&typeof p.context==="object"&&
+               (p.context as Record<string,unknown>).assignment_id===assignmentId&&
+               p.snapshot_id===row.scopeSnapshotId&&
+               Number.isFinite(started)&&Number.isFinite(expiry)&&
+               Number.isFinite(capStart)&&Number.isFinite(capExpiry)&&
+               expiry-started>0&&expiry-started<=12*3600000&&
+               capExpiry-capStart>0&&capExpiry-capStart<=12*3600000&&
+               now>=started&&now<expiry&&now>=capStart&&now<capExpiry)
+              reusable.add(row.formCode+":"+row.formVersion);
+          }catch{/* An unreadable preparation is never silently reused. */}
+        }
+      }
       // Always refresh signed snapshots for the active assignment. A cached form
       // with the same version may be expired or belong to an earlier turn.
       for(const form of permitted){
+        if(reusable.has(form.code+":"+form.version)){reused++;continue;}
         try{
           await prepareRebobinadoForm({assignmentId,machineCode,
             formCode:form.code,formVersion:form.version,localPassphrase:passphrase});
@@ -52,7 +87,7 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
       }
       setMessage(errors.length>0
         ?`Preparados ${completed}; fallidos ${errors.length}. ${errors.join(" · ")}. Revisa los fallidos antes de desconectarte.`
-        :`Listo: ${completed} formularios preparados automáticamente; 0 reutilizados. Abre Front operativo Offline y desbloquea tu clave local.`);
+        :`Listo: ${completed} preparados; ${reused} ya disponibles y reutilizados. Abre Front operativo Offline y desbloquea tu clave local.`);
     }catch(e){
       const reason=e instanceof Error?e.message:"Error inesperado";
       setMessage("No se pudo preparar la máquina: "+reason+". Mantén Internet y verifica tu clave local y permisos.");
