@@ -19,6 +19,8 @@ def _group():
 
 class _Connection:
     def execute(self, query, parameters):
+        if "FROM vinto_master.article ar" in query:
+            return SimpleNamespace(fetchall=lambda: [("PAPEL", "Papel de prueba"), ("RECORTE", "Recorte de prueba")])
         return SimpleNamespace(fetchone=lambda: (4,))
 
 def _bundle(code, *,version=4, nominal=("2.5","f"*64)):
@@ -37,6 +39,7 @@ def test_reference_digest_stable_and_contains_group_recipe_and_weight():
     one=_bundle("VINTO-P1-11")
     two=_bundle("VINTO-P1-11")
     assert one["bundle"]["references"]["recipe_material_codes"]==["PAPEL","RECORTE"]
+    assert one["bundle"]["references"]["recipe_material_labels"]=={"PAPEL":"Papel de prueba","RECORTE":"Recorte de prueba"}
     assert one["bundle"]["definition"]["groups"][0]["code"]=="bobinas"
     assert one["bundle"]["definition"]["fields"][0]["options"]==["NO","OK"]
     assert one["sha256"]==two["sha256"]
