@@ -7,6 +7,8 @@ on:
       - 'components/vinto/sector-central.tsx'
       - 'components/vinto/candidate-form-capture.tsx'
       - 'scripts/e1-08-sector-execution.test.mjs'
+      - 'scripts/p1-02-p1-01-capture.test.mjs'
+      - 'scripts/p1-30-p1-07-capture.test.mjs'
       - 'backend/app/work_orders/rollout_preflight.py'
       - 'backend/app/work_orders/preflight_cli.py'
       - 'backend/tests/test_rollout_preflight_e108.py'
