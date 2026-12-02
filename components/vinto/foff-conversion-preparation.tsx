@@ -11,6 +11,8 @@ import {getCurrentUser} from "@/lib/vinto/auth-api";
 import {getDeviceKey} from "@/lib/vinto/device";
 import {listProductionPreparations,readProductionPreparation} from "@/lib/vinto/foff-production-preparation-store";
 import {vintoOperatingDay} from "@/lib/vinto/foff-active-preparations";
+import {verifyConversionPreparation,verifyConversionReferencePackage} from "@/lib/vinto/foff-conversion-preparation-verify";
+import {verifyConversionCaptureAuthority} from "@/lib/vinto/foff-conversion-capture-authority-verify";
 import {getConversionOfflineProfile} from "@/lib/vinto/foff-conversion-profile";
 import {unlockLocalVault} from "@/lib/vinto/offline-vault";
 
@@ -60,6 +62,20 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
             const started=Date.parse(String(p.issued_at)),expiry=Date.parse(String(p.expires_at));
             const capStart=Date.parse(String(c.issued_at)),capExpiry=Date.parse(String(c.expires_at));
             const now=Date.now();
+            const signedReference=saved.referenceData.referencePackage;
+            if(!signedReference||typeof signedReference!=="object")continue;
+            const verified=await verifyConversionPreparation(raw,current!.preparationPin,{
+              ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+              assignmentId,machineCode,formCode:row.formCode,formVersion:row.formVersion,
+            },started+1000);
+            await verifyConversionReferencePackage(signedReference,verified);
+            await verifyConversionCaptureAuthority(authority,current!.capturePin,{
+              ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+              assignmentId,machineCode,formCode:row.formCode,formVersion:row.formVersion,
+              scopeSnapshotId:row.scopeSnapshotId,
+            },verified,capStart+1000);
+            if(verified.snapshotId!==row.scopeSnapshotId||
+               verified.context.context_digest!==row.contextDigest)continue;
             if(saved.operatingDate===today&&p.context&&typeof p.context==="object"&&
                (p.context as Record<string,unknown>).assignment_id===assignmentId&&
                p.snapshot_id===row.scopeSnapshotId&&
@@ -72,8 +88,7 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
           }catch{/* An unreadable preparation is never silently reused. */}
         }
       }
-      // Always refresh signed snapshots for the active assignment. A cached form
-      // with the same version may be expired or belong to an earlier turn.
+      // Refresh only missing, expired or mismatched snapshots. Never overwrite historical records.
       for(const form of permitted){
         if(reusable.has(form.code+":"+form.version)){reused++;continue;}
         try{
