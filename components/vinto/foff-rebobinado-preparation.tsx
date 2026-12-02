@@ -15,7 +15,7 @@ import {unlockLocalVault} from "@/lib/vinto/offline-vault";
 
 type Offer=Readonly<{code:string;name:string;version:number}>;
 type Props=Readonly<{assignmentId:string;machineCode:string;offers:readonly Offer[]}>;
-const supported=new Set(["VINTO-P1-07","VINTO-P1-30"]);
+const supported=new Set(["VINTO-P1-07","VINTO-P1-10","VINTO-P1-30"]);
 export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:Props){
   const permitted=offers.filter(o=>supported.has(o.code));
   const [passphrase,setPassphrase]=useState("");
@@ -64,7 +64,7 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
     }
   };
   return <section data-foff-rebobinado="preparation" className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-slate-900">
-    <h3 className="font-semibold">Formularios de Conversión disponibles sin conexión</h3>
+    <h3 className="font-semibold">Formularios de Rebobinado disponibles sin conexión</h3>
     <p className="text-sm text-slate-700">
       Una sola preparación descarga y cifra todos los formularios autorizados de la línea vigente de {machineCode}.
       No necesitas elegirlos uno por uno. Las capturas y permisos siguen sujetos al servidor.
