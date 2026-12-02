@@ -30,3 +30,14 @@ test("FOFF05 keeps all forms of latest active OT for machine, not previous OT",(
   assert.deepEqual(activeSignedPreparations(items,details,now).map(x=>x.id),["b","c"]);
   assert.deepEqual(activeSignedPreparations(items,{},now),[]);
 });
+
+test("FOFF06 collapses repeated preparations for the same form in one active assignment",()=>{
+  const first=make("s1","COPASA","OT4","2026-12-02","2026-12-02T11:00:00Z","2026-12-02T23:00:00Z");
+  const second=make("s2","COPASA","OT4","2026-12-02","2026-12-02T12:00:00Z","2026-12-03T00:00:00Z");
+  const third=make("s3","COPASA","OT4","2026-12-02","2026-12-02T13:00:00Z","2026-12-03T01:00:00Z");
+  const p10={...third.row,id:"p10",formCode:"VINTO-P1-10"};
+  const rows=[first.row,second.row,third.row,p10];
+  const details={s1:first.detail,s2:second.detail,s3:third.detail,p10:third.detail};
+  assert.deepEqual(activeSignedPreparations(rows,details,now).map(row=>row.id),["s3","p10"]);
+  assert.equal(rows.length,4); // Do not destroy drafts or snapshots.
+});
