@@ -74,14 +74,14 @@ export async function prepareConversionForm(
     ownerId:identity.ownerId,deviceKey:identity.deviceKey,
     assignmentId:request.assignmentId,machineCode:request.machineCode,
     formCode:request.formCode,formVersion:request.formVersion,
-  },Date.now());
+  },Date.parse(String((response.envelope.payload as R).issued_at))+1000);
   await verifyConversionReferencePackage(response.referencePackage,verified);
   await verifyConversionCaptureAuthority(response.captureAuthority,capPin,{
     ownerId:identity.ownerId,deviceKey:identity.deviceKey,
     assignmentId:request.assignmentId,machineCode:request.machineCode,
     formCode:request.formCode,formVersion:request.formVersion,
     scopeSnapshotId:verified.snapshotId,
-  },verified,Date.now());
+  },verified,Date.parse(String((response.captureAuthority.payload as R).issued_at))+1000);
   // Preserve the two original signed envelopes encrypted; they'll be required
   // for the later offline editor / original-author synchronization.
   // Reuse the audited VINTO PWA cache before claiming offline readiness.
