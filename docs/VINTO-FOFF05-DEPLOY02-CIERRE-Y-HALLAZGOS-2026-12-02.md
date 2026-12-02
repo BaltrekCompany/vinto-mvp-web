@@ -53,3 +53,19 @@ El servidor del operador observó artículo 10327/P1-11: 1 descripción de 10 c�
 - Operador: descarga y transferencia del ZIP por PowerShell.
 - Claude Code: respaldo, migración y despliegue VPS, healthchecks y rollback.
 - No merge ni prod sin CI y autorización específica.
+
+
+## Protocolo operativo GitHub → artefacto → VPS (ratificado 02/12/2026)
+
+**Regla principal:** el operador NO ejecuta workflows de CI ni prepara ramas, PR o verificaciones. ChatGPT gestiona GitHub (código, pruebas, errores, checks, documentación y consolidación). El operador interviene al final para descargar el artefacto validado y transferirlo por PowerShell; Claude Code verifica integridad, respalda y despliega en VPS. Ningún merge ni despliegue automático.
+
+1. Un único PR funcional por incremento. Evitar PR auxiliares solo para disparar CI, workflows duplicados y cambios fragmentados; consolidar commits y documentación del mismo incremento antes de solicitar interacción.
+2. CI: usar los checks propios del PR/HEAD exacto como fuente de verdad; verificar resultados desde GitHub, revisar logs y corregir hasta PASS. Nunca confundir checks de otra rama o SHA con el incremento actual. Si Actions no se inicia, diagnosticar los disparadores y reparar el flujo en GitHub; no pedir al usuario ejecuciones manuales FOFF-02/FOFF-03 como sustituto habitual.
+3. GitHub connector: reutilizar la conexión existente. Evitar llamadas redundantes y agrupar lecturas/escrituras cuando sea viable. Las solicitudes de autorización del proveedor/plataforma no se pueden suprimir desde el asistente; no presentar cada una como si el usuario tuviera que reconectar su cuenta.
+4. Documentar en una sola memoria de continuidad del PR: origen, hallazgos, causa, archivos/correcciones, pruebas y resultados de CI, SHA exacto, riesgos, rollback y pendientes. No declarar PASS antes de obtener evidencias del HEAD final.
+5. Artefacto: usar workflow portátil de GitHub Actions ya existente y checkout del SHA exacto aprobado. Solo entonces el operador ejecuta Run workflow si corresponde, descarga el ZIP y lo transfiere con PowerShell; entregar SHA-256 y prompt para Claude Code.
+6. Claude Code es dueño exclusivo de la operación VPS: preflight mínimo, respaldo verificable, compatibilidad con release activo, migraciones solo pendientes, healthchecks y rollback. No borrar IndexedDB, capturas ni claves locales; QA móvil posterior.
+
+### Incidente de proceso y acción correctiva
+
+Durante FOFF-05/FOFF-06 se crearon PR auxiliares (#284/#285) para artefactos y se solicitó al operador ejecutar manualmente FOFF-02 y FOFF-03, pese al procedimiento acordado. Se revocan esas instrucciones manuales: retomar comprobación directa de checks de PR en GitHub. Mantener el PR funcional #286 como único correctivo consolidado. **Estado al documentar:** FOFF-06 en Draft, checks del HEAD aún sin verificar; NO DEPLOY. Producción sigue en `290567fdde52bc82aafe2c1f884c25341197738b`.
