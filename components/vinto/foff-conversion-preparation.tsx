@@ -25,7 +25,7 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
   const prepare=async()=>{
     if(busy||passphrase.length<16)return;
     setBusy(true);setMessage("");
-    let completed=0,already=0;
+    let completed=0;
     const errors:string[]=[];
     try{
       if(typeof navigator!=="undefined"&&!navigator.onLine)
@@ -38,11 +38,7 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
       // An existing device must be unlocked before saying its prepared forms
       // are usable. Never cache the key or passphrase between sessions.
       if(current)await unlockLocalVault(current.vaultRecord,passphrase);
-      const existing=current?await listProductionPreparations(identity):[];
-      const known=new Set(existing.filter(p=>p.sectorCode==="CONVERSION"&&
-        p.assignmentId.toLowerCase()===assignmentId.toLowerCase()&&p.machineCode===machineCode)
-        .map(p=>p.formCode+":"+p.formVersion));
-      for(const form of permitted){
+      // Always refresh signed snapshots for the active assignment. A cached form\n      // with the same version may be expired or belong to an earlier turn.\n      for(const form of permitted){
         if(known.has(form.code+":"+form.version)){already++;continue;}
         try{
           await prepareConversionForm({assignmentId,machineCode,
@@ -55,7 +51,7 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
       }
       setMessage(errors.length>0
         ?`Preparados ${completed}; existentes ${already}; fallidos ${errors.length}. ${errors.join(" · ")}. Revisa los fallidos antes de desconectarte.`
-        :`Listo: ${completed} formularios preparados automáticamente; ${already} ya estaban disponibles. Abre Front operativo Offline y desbloquea tu clave local.`);
+        :`Listo: ${completed} formularios preparados automáticamente; 0 reutilizados. Abre Front operativo Offline y desbloquea tu clave local.`);
     }catch(e){
       const reason=e instanceof Error?e.message:"Error inesperado";
       setMessage("No se pudo preparar la máquina: "+reason+". Mantén Internet y verifica tu clave local y permisos.");
