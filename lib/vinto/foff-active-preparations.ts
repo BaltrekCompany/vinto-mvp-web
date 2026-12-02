@@ -9,9 +9,11 @@ export type ActivePreparationDetail=Readonly<{
   operatingDate:string;issuedAt:string;expiresAt:string;
 }>;
 export function vintoOperatingDay(nowMs:number):string{
-  return new Intl.DateTimeFormat("en-CA",{
+  const parts=new Intl.DateTimeFormat("en-US",{
     timeZone:"America/La_Paz",year:"numeric",month:"2-digit",day:"2-digit",
-  }).format(new Date(nowMs));
+  }).formatToParts(new Date(nowMs));
+  const value=(type:string)=>parts.find(part=>part.type===type)?.value??"";
+  return `${value("year")}-${value("month")}-${value("day")}`;
 }
 export function activeSignedPreparations<T extends ActivePreparation>(
   rows:readonly T[],details:Readonly<Record<string,ActivePreparationDetail>>,
