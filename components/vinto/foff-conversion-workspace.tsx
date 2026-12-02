@@ -40,8 +40,9 @@ type OpenForm=Readonly<{
 }>;
 type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null}>;
 
-function Field({field,value,onChange,disabled=false,options}:{
+function Field({field,value,onChange,disabled=false,options,optionLabels}:{
   field:ConversionField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
+  optionLabels?:Readonly<Record<string,string>>;
 }){
   const label=`${title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
   const common={className:"mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900",
@@ -51,7 +52,7 @@ function Field({field,value,onChange,disabled=false,options}:{
       ? <select disabled={disabled} className={common.className} value={common.value}
           onChange={e=>onChange(e.target.value)}>
           <option value="">Seleccionar…</option>
-          {(options??field.options).map(option=><option key={option} value={option}>{option}</option>)}
+          {(options??field.options).map(option=><option key={option} value={option}>{optionLabels?.[option]?`${option} — ${optionLabels[option]}`:option}</option>)}
         </select>
       : field.value_type==="textarea"
         ? <textarea disabled={disabled} className={common.className} rows={3} value={common.value}
@@ -177,6 +178,8 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     return()=>{active=false;};
   },[online,queue,identity,key,reloadQueue]);
   const pending=queue.filter(item=>item.scopeSnapshotId===row.scopeSnapshotId&&item.formCode===row.formCode);
+  const materialLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
+    ?Object.fromEntries(Object.entries(references.references.recipe_material_labels).filter((entry):entry is [string,string]=>typeof entry[1]==="string")):{};
   const recipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
 
@@ -244,7 +247,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
       {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Puedes iniciar una nueva captura con esta preparación, sin perder el envío anterior.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {definition.fields.filter(f=>f.group_id===null).map(f=>
-          <Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
+          <Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
       </div>
       {definition.groups.map(g=>{
         const fields=definition.fields.filter(f=>f.group_id===g.id);
@@ -254,7 +257,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
           <h4 className="font-medium">{title(g.code)} · {rows.length} filas</h4>
           {rows.map((line,i)=><div key={i} className="rounded border p-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={line[f.key]}
+              {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={line[f.key]}
                 onChange={v=>editGroup(g.code,rows.map((r,j)=>i===j?{...r,[f.key]:v}:r))}/>)}
             </div>
             <Button size="sm" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={alreadyQueued} onClick={()=>editGroup(g.code,rows.filter((_,j)=>j!==i))}>
