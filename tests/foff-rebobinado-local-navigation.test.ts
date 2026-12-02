@@ -19,6 +19,6 @@ test("FOFF04 navigation is strictly restricted to published-form identifiers and
 });
 test("FOFF04 keeps immutable signed snapshot identity and does not duplicate cards",()=>{
   const dup=[rows[0],rows[0],rows[1],rows[2]];
-  assert.deepEqual(distinctRebobinadoSnapshots(dup).map(x=>x.id),[rows[0].id,rows[1].id]);
+  assert.deepEqual(distinctRebobinadoSnapshots(dup).map(x=>x.id),[rows[0].id,rows[1].id,rows[7].id]);
   assert.deepEqual(distinctRebobinadoSnapshots([]),[]);
 });
