@@ -38,8 +38,9 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
       // An existing device must be unlocked before saying its prepared forms
       // are usable. Never cache the key or passphrase between sessions.
       if(current)await unlockLocalVault(current.vaultRecord,passphrase);
-      // Always refresh signed snapshots for the active assignment. A cached form\n      // with the same version may be expired or belong to an earlier turn.\n      for(const form of permitted){
-        if(known.has(form.code+":"+form.version)){already++;continue;}
+      // Always refresh signed snapshots for the active assignment. A cached form
+      // with the same version may be expired or belong to an earlier turn.
+      for(const form of permitted){
         try{
           await prepareConversionForm({assignmentId,machineCode,
             formCode:form.code,formVersion:form.version,localPassphrase:passphrase});
@@ -50,7 +51,7 @@ export function ConversionOfflinePreparation({assignmentId,machineCode,offers}:P
         }
       }
       setMessage(errors.length>0
-        ?`Preparados ${completed}; existentes ${already}; fallidos ${errors.length}. ${errors.join(" · ")}. Revisa los fallidos antes de desconectarte.`
+        ?`Preparados ${completed}; fallidos ${errors.length}. ${errors.join(" · ")}. Revisa los fallidos antes de desconectarte.`
         :`Listo: ${completed} formularios preparados automáticamente; 0 reutilizados. Abre Front operativo Offline y desbloquea tu clave local.`);
     }catch(e){
       const reason=e instanceof Error?e.message:"Error inesperado";
