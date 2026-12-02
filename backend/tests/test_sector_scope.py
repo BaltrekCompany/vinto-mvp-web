@@ -198,7 +198,9 @@ class StaticScopeTests(unittest.TestCase):
                        ("0031_p113_napkin_pallet_weights.sql",
                         "cdbb5fecac90f687a8144463720c4024e5bf9eb5add59260476be51cbf63b496")]) + PINNED_RBE_MIGRATIONS + PINNED_FOFF_MIGRATIONS + [
                          ("0034_offline_rebobinado_review.sql",
-                          "f02f038b0ef5bcf25f473e43b1d06d3d9be130f6e61528415d8611d19757f0ae")]
+                          "f02f038b0ef5bcf25f473e43b1d06d3d9be130f6e61528415d8611d19757f0ae"),
+                         ("0035_rebobinado_p110_review.sql",
+                          "458220dd84b49b4cdbe89b3bedf7374ec3e39979f241aac7b7bc7413d7c31d22")]
         self.assertEqual([(m.filename, m.checksum) for m in read_migrations()], expected)
         self.assertEqual(sorted(p.name for p in MIGRATIONS.glob("*.sql")), [name for name, _ in expected])
 
