@@ -39,7 +39,7 @@ export async function prepareRebobinadoForm(
 ):Promise<{preparationId:string;formCode:string;machineCode:string}>{
   if(!isUuid4(request.assignmentId)&&!/^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(request.assignmentId))
     throw new Error("foff_rebobinado_invalid_assignment");
-  if(!/^VINTO-P1-(07|30)$/.test(request.formCode)||request.formVersion<1||
+  if(!/^VINTO-P1-(07|10|30)$/.test(request.formCode)||request.formVersion<1||
      !Number.isSafeInteger(request.formVersion)||!request.localPassphrase)
     throw new Error("foff_rebobinado_invalid_target");
   if(typeof navigator!=="undefined"&&!navigator.onLine)
