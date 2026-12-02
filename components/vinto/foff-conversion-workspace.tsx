@@ -9,6 +9,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {getDeviceKey} from "@/lib/vinto/device";
 import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
+import {materialOptionsFor} from "@/lib/vinto/p1-11-v3";
 import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
 import {listConversionOfflineProfiles,type ConversionOfflineProfile} from "@/lib/vinto/foff-conversion-profile";
 import {listProductionPreparations,readProductionPreparation,type ProductionPreparationRecord}
@@ -178,8 +179,12 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     return()=>{active=false;};
   },[online,queue,identity,key,reloadQueue]);
   const pending=queue.filter(item=>item.scopeSnapshotId===row.scopeSnapshotId&&item.formCode===row.formCode);
-  const materialLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
+  // Present exactly the names used by the online recipe, but only for codes
+  // explicitly included in this signed article-specific offline bundle.
+  const recipeLabels=Object.fromEntries(materialOptionsFor(opened.articleCode).map(item=>[item.code,item.name]));
+  const signedLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
     ?Object.fromEntries(Object.entries(references.references.recipe_material_labels).filter((entry):entry is [string,string]=>typeof entry[1]==="string")):{};
+  const materialLabels:Readonly<Record<string,string>>={...signedLabels,...recipeLabels};
   const recipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
 
@@ -257,7 +262,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
           <h4 className="font-medium">{title(g.code)} · {rows.length} filas</h4>
           {rows.map((line,i)=><div key={i} className="rounded border p-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={line[f.key]}
+              {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} optionLabels={materialLabels} value={line[f.key]}
                 onChange={v=>editGroup(g.code,rows.map((r,j)=>i===j?{...r,[f.key]:v}:r))}/>)}
             </div>
             <Button size="sm" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={alreadyQueued} onClick={()=>editGroup(g.code,rows.filter((_,j)=>j!==i))}>
