@@ -66,6 +66,21 @@ def conversion_reference_bundle(connection, *, machine_id, machine_code,
         if not materials:
             raise ConversionReferencesUnavailable("recipe_unavailable")
         references["recipe_material_codes"] = sorted(materials)
+        # Signed presentation labels from the authoritative article catalog.
+        # Numeric/material codes remain unchanged for server-side recipe validation.
+        descriptions = connection.execute(
+            """SELECT ar.code, av.description
+               FROM vinto_master.article ar
+               JOIN LATERAL (
+                   SELECT description FROM vinto_master.article_version
+                   WHERE article_id = ar.id ORDER BY version_number DESC LIMIT 1
+               ) av ON true
+               WHERE ar.code = ANY(%s)""", (sorted(materials),)
+        ).fetchall()
+        references["recipe_material_labels"] = {
+            str(code): str(description) for code, description in descriptions
+            if description
+        }
     if form_code in {"VINTO-P1-12", "VINTO-P1-13"}:
         if form_for_machine(machine_code) != form_code:
             raise ConversionReferencesUnavailable("form_machine_mismatch")
