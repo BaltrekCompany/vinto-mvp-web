@@ -22,10 +22,10 @@ const signPayload=(domain:string,payload:Record<string,unknown>)=>{
     signature_b64url:sign(null,Buffer.from(domain+canonicalOfflineJson(payload)),keys.privateKey).toString("base64url"),
     payload}};
 };
-const fixture=async()=>{
+const fixture=async(formCode="VINTO-P1-07")=>{
   const rawContext={assignment_id:assignment,work_order_id:"55555555-5555-4555-8555-555555555555",
     line_id:"66666666-6666-4666-8666-666666666666",machine_code:"GAMBINI",
-    form_code:"VINTO-P1-07",form_version:4,article_code:"10342",shift_code:"M",
+    form_code:formCode,form_version:4,article_code:"10342",shift_code:"M",
     operating_date:"2026-11-27",reference_sha256:"a".repeat(64)};
   const context={...rawContext,context_digest:sha(canonicalOfflineJson(rawContext))};
   const p={schema:"vinto.foff.rebobinado_preparation.v1",issuer:"vinto-backend",
@@ -35,12 +35,12 @@ const fixture=async()=>{
   const prep=signPayload("VINTO-FOFF-REBOBINADO-PREPARATION-V1\0",p);
   const verified=await verifyRebobinadoPreparation(prep.envelope,prep.pin,
     {ownerId:id,deviceKey:device,assignmentId:assignment,
-      machineCode:"GAMBINI",formCode:"VINTO-P1-07",formVersion:4},
+      machineCode:"GAMBINI",formCode,formVersion:4},
     Date.parse("2026-11-27T17:00:00Z"));
   const scope={schema:"vinto.foff.rebobinado_capture.v1",issuer:"vinto-backend",
     audience:"vinto-foff-rebobinado-capture",kind:"capture_authority",snapshot_id:snapshot,
     subject_user_id:id,device_key:device,assignment_id:assignment,
-    machine_code:"GAMBINI",form_code:"VINTO-P1-07",form_version:4,
+    machine_code:"GAMBINI",form_code:formCode,form_version:4,
     grant_id:"77777777-7777-4777-8777-777777777777",
     reference_sha256:context.reference_sha256,issued_at:"2026-11-27T16:00:00Z",
     expires_at:"2026-11-28T04:00:00Z"};
@@ -67,4 +67,12 @@ test("FOFF-03 rejects different grant scope, unpinned key and expiry",async()=>{
   const changed={...scope.envelope,payload:{...scope.envelope.payload,reference_sha256:"b".repeat(64)}};
   await assert.rejects(verifyRebobinadoCaptureAuthority(changed,scope.pin,target,verified,now),
     (e:unknown)=>e instanceof RebobinadoCaptureAuthorityError&&e.reason==="scope");
+});
+
+test("FOFF06 P1-10 verifies trusted signed independent CAPTURE authority",async()=>{
+  const {verified,scope}=await fixture("VINTO-P1-10");
+  const result=await verifyRebobinadoCaptureAuthority(scope.envelope,scope.pin,{
+    ...target,formCode:"VINTO-P1-10"
+  },verified,Date.parse("2026-11-27T17:00:00Z"));
+  assert.equal(result.captureEnabled,true);
 });
