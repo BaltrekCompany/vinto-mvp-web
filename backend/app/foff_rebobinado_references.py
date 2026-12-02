@@ -9,7 +9,7 @@ import hashlib
 from app.capture_service import load_fields, load_groups, published_form_version
 from app.quality.offline_capture_scope import _canonical
 
-REBOBINADO_CODES = frozenset({"VINTO-P1-07", "VINTO-P1-30"})
+REBOBINADO_CODES = frozenset({"VINTO-P1-07", "VINTO-P1-10", "VINTO-P1-30"})
 
 
 class RebobinadoReferencesUnavailable(ValueError):

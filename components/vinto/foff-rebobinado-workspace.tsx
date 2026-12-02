@@ -8,6 +8,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {getDeviceKey} from "@/lib/vinto/device";
+import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
 import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
 import {listRebobinadoOfflineProfiles,type RebobinadoOfflineProfile} from "@/lib/vinto/foff-rebobinado-profile";
 import {listProductionPreparations,readProductionPreparation,type ProductionPreparationRecord}
@@ -299,6 +300,7 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
   const [preparations,setPreparations]=useState<ProductionPreparationRecord[]>([]);
   const [preparationLabels,setPreparationLabels]=useState<Record<string,string>>({});
   const [preparationDetails,setPreparationDetails]=useState<Record<string,{article:string;date:string;shift:string;order:string;line:string}>>({});
+  const [activeDetails,setActiveDetails]=useState<Record<string,ActivePreparationDetail>>({});
   const [key,setKey]=useState<CryptoKey|null>(null);
   const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
@@ -323,16 +325,21 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
       const rebobinados=items.filter(p=>p.sectorCode==="REBOBINADO");
       const labels:Record<string,string>={};
       const details:Record<string,{article:string;date:string;shift:string;order:string;line:string}>={};
+      const active:Record<string,ActivePreparationDetail>={};
       for(const item of rebobinados){
         try{
           const data=await readProductionPreparation(owner,vaultKey,item);
           details[item.id]={article:data.articleCode,date:data.operatingDate,shift:data.shiftCode,order:data.workOrderId,line:data.lineId};
+          const envelope=data.referenceData.preparationEnvelope;
+          if(object(envelope)&&object(envelope.payload)&&
+             typeof envelope.payload.issued_at==="string"&&typeof envelope.payload.expires_at==="string")
+            active[item.id]={operatingDate:data.operatingDate,issuedAt:envelope.payload.issued_at,expiresAt:envelope.payload.expires_at};
           labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)}`;
         }catch{
           labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
         }
       }
-      setPreparationLabels(labels);setPreparationDetails(details);
+      setPreparationLabels(labels);setPreparationDetails(details);setActiveDetails(active);
       setIdentity(owner);setKey(vaultKey);setPreparations(rebobinados);
       setPassphrase("");
     }catch(e){setMessage("No se pudo abrir el perfil cifrado: "+errorText(e));}
@@ -367,9 +374,10 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
   };
-  const machines=rebobinadoLocalMachines(preparations);
+  const currentPreparations=activeSignedPreparations(preparations,activeDetails);
+  const machines=rebobinadoLocalMachines(currentPreparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
-  const visiblePreparations=rebobinadoLocalForms(preparations,activeMachine);
+  const visiblePreparations=rebobinadoLocalForms(currentPreparations,activeMachine);
   return <main className={embedded?"w-full text-slate-950":"min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8"} data-foff-rebobinado="workspace">
     <div className="mx-auto max-w-5xl space-y-5">
     {!embedded&&<header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">
@@ -407,7 +415,7 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {visiblePreparations.map(row=>{
               const detail=preparationDetails[row.id];
-              const name=({"VINTO-P1-07":"Registro de producción de bobinas rebobinadas","VINTO-P1-30":"Producción Perichun"} as Record<string,string>)[row.formCode]??"Formulario de Rebobinado";
+              const name=({"VINTO-P1-07":"Registro de producción de bobinas rebobinadas","VINTO-P1-10":"Registro de fardos","VINTO-P1-30":"Producción Perichun"} as Record<string,string>)[row.formCode]??"Formulario de Rebobinado";
               return <button key={row.id} type="button" disabled={busy} onClick={()=>void open(row)}
                 className="group flex min-h-[210px] min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-left text-slate-950 shadow-sm transition-colors hover:border-[#146b4f] hover:bg-emerald-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146b4f] disabled:cursor-not-allowed disabled:opacity-60">
                 <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">Preparado para offline</span>

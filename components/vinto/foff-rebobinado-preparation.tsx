@@ -15,7 +15,7 @@ import {unlockLocalVault} from "@/lib/vinto/offline-vault";
 
 type Offer=Readonly<{code:string;name:string;version:number}>;
 type Props=Readonly<{assignmentId:string;machineCode:string;offers:readonly Offer[]}>;
-const supported=new Set(["VINTO-P1-07","VINTO-P1-30"]);
+const supported=new Set(["VINTO-P1-07","VINTO-P1-10","VINTO-P1-30"]);
 export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:Props){
   const permitted=offers.filter(o=>supported.has(o.code));
   const [passphrase,setPassphrase]=useState("");
@@ -25,7 +25,7 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
   const prepare=async()=>{
     if(busy||passphrase.length<16)return;
     setBusy(true);setMessage("");
-    let completed=0,already=0;
+    let completed=0;
     const errors:string[]=[];
     try{
       if(typeof navigator!=="undefined"&&!navigator.onLine)
@@ -38,12 +38,9 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
       // An existing device must be unlocked before saying its prepared forms
       // are usable. Never cache the key or passphrase between sessions.
       if(current)await unlockLocalVault(current.vaultRecord,passphrase);
-      const existing=current?await listProductionPreparations(identity):[];
-      const known=new Set(existing.filter(p=>p.sectorCode==="REBOBINADO"&&
-        p.assignmentId.toLowerCase()===assignmentId.toLowerCase()&&p.machineCode===machineCode)
-        .map(p=>p.formCode+":"+p.formVersion));
+      // Always refresh signed snapshots for the active assignment. A cached form
+      // with the same version may be expired or belong to an earlier turn.
       for(const form of permitted){
-        if(known.has(form.code+":"+form.version)){already++;continue;}
         try{
           await prepareRebobinadoForm({assignmentId,machineCode,
             formCode:form.code,formVersion:form.version,localPassphrase:passphrase});
@@ -54,8 +51,8 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
         }
       }
       setMessage(errors.length>0
-        ?`Preparados ${completed}; existentes ${already}; fallidos ${errors.length}. ${errors.join(" · ")}. Revisa los fallidos antes de desconectarte.`
-        :`Listo: ${completed} formularios preparados automáticamente; ${already} ya estaban disponibles. Abre Front operativo Offline y desbloquea tu clave local.`);
+        ?`Preparados ${completed}; fallidos ${errors.length}. ${errors.join(" · ")}. Revisa los fallidos antes de desconectarte.`
+        :`Listo: ${completed} formularios preparados automáticamente; 0 reutilizados. Abre Front operativo Offline y desbloquea tu clave local.`);
     }catch(e){
       const reason=e instanceof Error?e.message:"Error inesperado";
       setMessage("No se pudo preparar la máquina: "+reason+". Mantén Internet y verifica tu clave local y permisos.");
@@ -64,7 +61,7 @@ export function RebobinadoOfflinePreparation({assignmentId,machineCode,offers}:P
     }
   };
   return <section data-foff-rebobinado="preparation" className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-slate-900">
-    <h3 className="font-semibold">Formularios de Conversión disponibles sin conexión</h3>
+    <h3 className="font-semibold">Formularios de Rebobinado disponibles sin conexión</h3>
     <p className="text-sm text-slate-700">
       Una sola preparación descarga y cifra todos los formularios autorizados de la línea vigente de {machineCode}.
       No necesitas elegirlos uno por uno. Las capturas y permisos siguen sujetos al servidor.

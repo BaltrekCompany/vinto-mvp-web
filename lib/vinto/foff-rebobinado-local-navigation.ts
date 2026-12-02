@@ -3,7 +3,7 @@
  * unsupported form available. The editor/receiver must validate separate
  * sector-bound signatures and current grants before any submission.
  */
-export const REBOBINADO_OFFLINE_FORMS=["VINTO-P1-30","VINTO-P1-07"] as const;
+export const REBOBINADO_OFFLINE_FORMS=["VINTO-P1-30","VINTO-P1-07","VINTO-P1-10"] as const;
 export type RebobinadoLocalOffer=Readonly<{
   sectorCode:string;machineCode:string;formCode:string;formVersion:number;
 }>;

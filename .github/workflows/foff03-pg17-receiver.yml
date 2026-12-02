@@ -58,15 +58,18 @@ jobs:
           with psycopg.connect(os.environ["TEST_ADMIN_DATABASE_URL"], autocommit=True) as db:
               db.execute("CREATE ROLE vinto_app NOLOGIN")
           PY
-      - name: Validate RBE 0032 and FOFF 0033 migration order
+      - name: Validate RBE 0032, FOFF 0033 and Rebobinado 0034 migration order
         working-directory: backend
         run: |
           python -B - <<'PY'
           from migrate import read_migrations
           migrations=read_migrations()
-          assert migrations[-2].filename=="0032_rewinding_export_backend.sql"
-          assert migrations[-1].filename=="0033_offline_conversion_review.sql"
-          print("RBE0032_FOFF0033=PASS")
+          assert [migration.filename for migration in migrations[-3:]]==[
+              "0032_rewinding_export_backend.sql",
+              "0033_offline_conversion_review.sql",
+              "0034_offline_rebobinado_review.sql",
+          ]
+          print("RBE0032_FOFF0033_FOFF0034=PASS")
           PY
           python -B prepare_test_db.py
           python -B migrate.py --target test --check

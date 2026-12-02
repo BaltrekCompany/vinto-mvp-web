@@ -8,6 +8,7 @@
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {getDeviceKey} from "@/lib/vinto/device";
+import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
 import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
 import {listConversionOfflineProfiles,type ConversionOfflineProfile} from "@/lib/vinto/foff-conversion-profile";
 import {listProductionPreparations,readProductionPreparation,type ProductionPreparationRecord}
@@ -39,8 +40,9 @@ type OpenForm=Readonly<{
 }>;
 type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null}>;
 
-function Field({field,value,onChange,disabled=false,options}:{
+function Field({field,value,onChange,disabled=false,options,optionLabels}:{
   field:ConversionField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
+  optionLabels?:Readonly<Record<string,string>>;
 }){
   const label=`${title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
   const common={className:"mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900",
@@ -50,7 +52,7 @@ function Field({field,value,onChange,disabled=false,options}:{
       ? <select disabled={disabled} className={common.className} value={common.value}
           onChange={e=>onChange(e.target.value)}>
           <option value="">Seleccionar…</option>
-          {(options??field.options).map(option=><option key={option} value={option}>{option}</option>)}
+          {(options??field.options).map(option=><option key={option} value={option}>{optionLabels?.[option]?`${option} — ${optionLabels[option]}`:option}</option>)}
         </select>
       : field.value_type==="textarea"
         ? <textarea disabled={disabled} className={common.className} rows={3} value={common.value}
@@ -176,6 +178,8 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     return()=>{active=false;};
   },[online,queue,identity,key,reloadQueue]);
   const pending=queue.filter(item=>item.scopeSnapshotId===row.scopeSnapshotId&&item.formCode===row.formCode);
+  const materialLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
+    ?Object.fromEntries(Object.entries(references.references.recipe_material_labels).filter((entry):entry is [string,string]=>typeof entry[1]==="string")):{};
   const recipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
 
@@ -243,7 +247,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
       {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Puedes iniciar una nueva captura con esta preparación, sin perder el envío anterior.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {definition.fields.filter(f=>f.group_id===null).map(f=>
-          <Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
+          <Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
       </div>
       {definition.groups.map(g=>{
         const fields=definition.fields.filter(f=>f.group_id===g.id);
@@ -253,7 +257,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
           <h4 className="font-medium">{title(g.code)} · {rows.length} filas</h4>
           {rows.map((line,i)=><div key={i} className="rounded border p-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={line[f.key]}
+              {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={line[f.key]}
                 onChange={v=>editGroup(g.code,rows.map((r,j)=>i===j?{...r,[f.key]:v}:r))}/>)}
             </div>
             <Button size="sm" variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={alreadyQueued} onClick={()=>editGroup(g.code,rows.filter((_,j)=>j!==i))}>
@@ -300,6 +304,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
   const [preparations,setPreparations]=useState<ProductionPreparationRecord[]>([]);
   const [preparationLabels,setPreparationLabels]=useState<Record<string,string>>({});
   const [preparationDetails,setPreparationDetails]=useState<Record<string,{article:string;date:string;shift:string;order:string;line:string}>>({});
+  const [activeDetails,setActiveDetails]=useState<Record<string,ActivePreparationDetail>>({});
   const [key,setKey]=useState<CryptoKey|null>(null);
   const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
@@ -324,16 +329,21 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
       const conversions=items.filter(p=>p.sectorCode==="CONVERSION");
       const labels:Record<string,string>={};
       const details:Record<string,{article:string;date:string;shift:string;order:string;line:string}>={};
+      const active:Record<string,ActivePreparationDetail>={};
       for(const item of conversions){
         try{
           const data=await readProductionPreparation(owner,vaultKey,item);
           details[item.id]={article:data.articleCode,date:data.operatingDate,shift:data.shiftCode,order:data.workOrderId,line:data.lineId};
+          const envelope=data.referenceData.preparationEnvelope;
+          if(object(envelope)&&object(envelope.payload)&&
+             typeof envelope.payload.issued_at==="string"&&typeof envelope.payload.expires_at==="string")
+            active[item.id]={operatingDate:data.operatingDate,issuedAt:envelope.payload.issued_at,expiresAt:envelope.payload.expires_at};
           labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)}`;
         }catch{
           labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
         }
       }
-      setPreparationLabels(labels);setPreparationDetails(details);
+      setPreparationLabels(labels);setPreparationDetails(details);setActiveDetails(active);
       setIdentity(owner);setKey(vaultKey);setPreparations(conversions);
       setPassphrase("");
     }catch(e){setMessage("No se pudo abrir el perfil cifrado: "+errorText(e));}
@@ -368,9 +378,10 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
   };
-  const machines=conversionLocalMachines(preparations);
+  const currentPreparations=activeSignedPreparations(preparations,activeDetails);
+  const machines=conversionLocalMachines(currentPreparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
-  const visiblePreparations=conversionLocalForms(preparations,activeMachine);
+  const visiblePreparations=conversionLocalForms(currentPreparations,activeMachine);
   return <main className="min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8" data-foff-conversion="workspace">
     <div className="mx-auto max-w-5xl space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">

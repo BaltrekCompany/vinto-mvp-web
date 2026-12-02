@@ -39,7 +39,7 @@ export async function prepareRebobinadoForm(
 ):Promise<{preparationId:string;formCode:string;machineCode:string}>{
   if(!isUuid4(request.assignmentId)&&!/^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(request.assignmentId))
     throw new Error("foff_rebobinado_invalid_assignment");
-  if(!/^VINTO-P1-(07|30)$/.test(request.formCode)||request.formVersion<1||
+  if(!/^VINTO-P1-(07|10|30)$/.test(request.formCode)||request.formVersion<1||
      !Number.isSafeInteger(request.formVersion)||!request.localPassphrase)
     throw new Error("foff_rebobinado_invalid_target");
   if(typeof navigator!=="undefined"&&!navigator.onLine)
@@ -74,14 +74,14 @@ export async function prepareRebobinadoForm(
     ownerId:identity.ownerId,deviceKey:identity.deviceKey,
     assignmentId:request.assignmentId,machineCode:request.machineCode,
     formCode:request.formCode,formVersion:request.formVersion,
-  },Date.now());
+  },Date.parse(String((response.envelope.payload as R).issued_at))+1000);
   await verifyRebobinadoReferencePackage(response.referencePackage,verified);
   await verifyRebobinadoCaptureAuthority(response.captureAuthority,capPin,{
     ownerId:identity.ownerId,deviceKey:identity.deviceKey,
     assignmentId:request.assignmentId,machineCode:request.machineCode,
     formCode:request.formCode,formVersion:request.formVersion,
     scopeSnapshotId:verified.snapshotId,
-  },verified,Date.now());
+  },verified,Date.parse(String((response.captureAuthority.payload as R).issued_at))+1000);
   // Preserve the two original signed envelopes encrypted; they'll be required
   // for the later offline editor / original-author synchronization.
   // Reuse the audited VINTO PWA cache before claiming offline readiness.
