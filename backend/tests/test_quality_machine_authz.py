@@ -674,6 +674,7 @@ class CoexistenceTests(GateCase):
         bobbin = await self.bobbin()
         with mode("enforce"):
             for previous_mode in ("off", "observe", "enforce"):
+                bobbin = await self.bobbin()
                 with patch.object(settings, "authz_quality_bobbin_captures_mode", previous_mode):
                     self.assertEqual((await self.by_bobbin(bobbin)).status, 201, previous_mode)  # con su concesión de P1-19, en cualquiera de sus modos
 

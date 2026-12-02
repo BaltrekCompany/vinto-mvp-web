@@ -298,13 +298,18 @@ class P121Tests(Base):
         old_capture = old.json()["capture"]
         self.assertEqual(old_capture["form"]["version_number"], 1)
         self.assertEqual(set(old_capture["values"]), {"numero_de_bobina", "posicion_de_perfil", "gramaje", "peso_seco", "observaciones"}, "sin promedios inventados")
-        new = await self.submit(bobbin["id"], self.body_of(P121, rows({1: ("1", "2", "3")})))
+        _, current = await self.bobbin("MP1")
+        new = await self.submit(current["id"], self.body_of(P121, rows({1: ("1", "2", "3")})))
+        self.assertEqual(new.status, 201, new.text)
         self.assertEqual(new.json()["capture"]["form"]["version_number"], 2)
         for item in (old_capture, new.json()["capture"]):
             got = await self.read(f"/api/quality/captures/{item['id']}")
             self.assertEqual((got.status, got.json()["values"]), (200, item["values"]))
         listed = await self.read(f"/api/quality/bobbins/{bobbin['id']}/captures?form_code={P121}")
-        self.assertEqual({c["form"]["version_number"] for c in listed.json()}, {1, 2})
+        self.assertEqual({c["form"]["version_number"] for c in listed.json()}, {1})
+        current_list = await self.read(f"/api/quality/bobbins/{current['id']}/captures?form_code={P121}")
+        self.assertEqual(current_list.status, 200, current_list.text)
+        self.assertEqual({c["form"]["version_number"] for c in current_list.json()}, {2})
         self.assertEqual(self.scalar("SELECT count(*) FROM vinto_config.field_definition WHERE form_version_id = %s", (self.old[(P121, 1)],)), 5)
 
 
@@ -329,9 +334,13 @@ class P124P125Tests(Base):
                 self.assertEqual(capture["values"][key], value, (code, key))
                 self.assertEqual(self.stored(capture["id"])[key], ("decimal", value))
         # empate exacto: mitad hacia arriba (0.005 -> 0.01); el negativo se aleja de cero
+        _, bobbin = await self.bobbin("MP1")
         tie = await self.submit(bobbin["id"], self.body_of(P124, {**self.values(P124), "resistencia_longitudinal_humeda_centro": "0.01", "resistencia_longitudinal_humeda_medio": "0.01", "resistencia_longitudinal_humeda_extremo": "0.01"}))
+        self.assertEqual(tie.status, 201, tie.text)
         self.assertEqual(tie.json()["capture"]["values"]["promedio_longitudinal_humedo"], "0.01")
+        _, bobbin = await self.bobbin("MP1")
         half = await self.submit(bobbin["id"], self.body_of(P124, {**self.values(P124), "resistencia_transversal_humeda_centro": "0.01", "resistencia_transversal_humeda_medio": "0.00", "resistencia_transversal_humeda_extremo": "0.00"}))
+        self.assertEqual(half.status, 201, half.text)
         self.assertEqual(half.json()["capture"]["values"]["promedio_transversal_humedo"], "0.00")  # 0.01/3 = 0.0033
         self.assertEqual(_quality_service.mean_two_decimals([Decimal("0.005")]), Decimal("0.01"))
         self.assertEqual(_quality_service.mean_two_decimals([Decimal("-0.005")]), Decimal("-0.01"))
@@ -380,12 +389,18 @@ class P124P125Tests(Base):
             self.assertEqual(old_capture["form"]["version_number"], 2)
             for key in MEANS[code]:
                 self.assertNotIn(key, old_capture["values"], "no se inventan promedios para registros históricos")
-            new = await self.submit(bobbin["id"], self.body_of(code, self.values(code)))
+            _, current = await self.bobbin("MP1")
+            new = await self.submit(current["id"], self.body_of(code, self.values(code)))
+            self.assertEqual(new.status, 201, new.text)
             self.assertEqual(new.json()["capture"]["form"]["version_number"], FORMS[code]["version_number"])
             for item in (old_capture, new.json()["capture"]):
                 got = await self.read(f"/api/quality/captures/{item['id']}")
                 self.assertEqual((got.status, got.json()["values"]), (200, item["values"]))
-            self.assertEqual({c["form"]["version_number"] for c in (await self.read(f"/api/quality/bobbins/{bobbin['id']}/captures?form_code={code}")).json()}, {2, FORMS[code]["version_number"]})
+            old_list = await self.read(f"/api/quality/bobbins/{bobbin['id']}/captures?form_code={code}")
+            current_list = await self.read(f"/api/quality/bobbins/{current['id']}/captures?form_code={code}")
+            self.assertEqual((old_list.status, current_list.status), (200, 200))
+            self.assertEqual({c["form"]["version_number"] for c in old_list.json()}, {2})
+            self.assertEqual({c["form"]["version_number"] for c in current_list.json()}, {FORMS[code]["version_number"]})
             self.assertEqual(self.scalar("SELECT count(*) FROM vinto_txn.capture_detail WHERE capture_id = %s", (old_capture["id"],)), len(self.values(code)), "la captura histórica queda tal cual")
 
     async def test_retry_is_idempotent_for_version_3(self):

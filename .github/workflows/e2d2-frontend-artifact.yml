@@ -9,7 +9,7 @@ on:
       target_sha:
         description: 'Immutable 40-character release SHA'
         required: true
-        default: '88f4ee85dc50e3806dfd6f12d24cc002e858ad83'
+        default: '290567fdde52bc82aafe2c1f884c25341197738b'
         type: string
       domain:
         description: 'Production MVP hostname, without https://'
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      TARGET_SHA: ${{ inputs.target_sha || '88f4ee85dc50e3806dfd6f12d24cc002e858ad83' }}
+      TARGET_SHA: ${{ inputs.target_sha || '290567fdde52bc82aafe2c1f884c25341197738b' }}
       VINTO_MVP_DOMAIN: ${{ inputs.domain || 'vinto-mvp.baltrekservices.com' }}
     steps:
       - name: Validate immutable input and domain

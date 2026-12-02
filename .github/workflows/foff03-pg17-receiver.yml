@@ -1,0 +1,79 @@
+name: FOFF-03 Conversion sync PG17 (RBE-compatible)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/foff03-pg17-receiver.yml'
+      - 'backend/tests/test_foff03_pg17_receiver.py'
+      - 'backend/app/foff_conversion_sync_router.py'
+      - 'backend/app/foff_conversion_references.py'
+      - 'backend/app/foff_conversion_capture_authority.py'
+      - 'backend/app/foff_conversion_preparation.py'
+      - 'backend/migrations/0033_offline_conversion_review.sql'
+      - 'backend/migrations/0032_rewinding_export_backend.sql'
+      - 'backend/app/capture_service.py'
+      - 'backend/app/production_pallets.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres17:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: foff03-disposable-only
+          POSTGRES_DB: postgres
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U ci_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      APP_ENV: ci
+      TEST_DATABASE_URL: postgresql://ci_admin:foff03-disposable-only@127.0.0.1:5432/vinto_ci_test
+      TEST_ADMIN_DATABASE_URL: postgresql://ci_admin:foff03-disposable-only@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://ci_admin:foff03-disposable-only@127.0.0.1:5432/vinto_ci_unused
+      PYTHONDONTWRITEBYTECODE: '1'
+      WORK_ORDER_LINE_EXECUTION_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Provision test-only application role
+        run: |
+          python - <<'PY'
+          import os, psycopg
+          with psycopg.connect(os.environ["TEST_ADMIN_DATABASE_URL"], autocommit=True) as db:
+              db.execute("CREATE ROLE vinto_app NOLOGIN")
+          PY
+      - name: Validate RBE 0032, FOFF 0033 and Rebobinado 0034 migration order
+        working-directory: backend
+        run: |
+          python -B - <<'PY'
+          from migrate import read_migrations
+          migrations=read_migrations()
+          assert [migration.filename for migration in migrations[-3:]]==[
+              "0032_rewinding_export_backend.sql",
+              "0033_offline_conversion_review.sql",
+              "0034_offline_rebobinado_review.sql",
+          ]
+          print("RBE0032_FOFF0033_FOFF0034=PASS")
+          PY
+          python -B prepare_test_db.py
+          python -B migrate.py --target test --check
+      - name: FOFF03 receiver real HTTP, PG17, 201/200/202, pallets
+        working-directory: backend
+        run: |
+          python -B -m unittest discover -s tests -p 'test_foff03_pg17_receiver.py' -v

@@ -1,0 +1,70 @@
+name: VINTO FOFF-05 portable frontend artifact
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/foff05-portable-artifact.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TARGET_SHA: 290567fdde52bc82aafe2c1f884c25341197738b
+      VINTO_MVP_DOMAIN: vinto-mvp.baltrekservices.com
+    steps:
+      - name: Require exact approved immutable source
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(uname -m)" = x86_64
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+      - name: Verify exact source and toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain)"
+          corepack enable
+          test "$(corepack pnpm --version)" = "11.25.0"
+      - name: Build and boot-test standalone frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash deploy/mvp/scripts/build-frontend-artifact.sh \
+            "$GITHUB_WORKSPACE" "$TARGET_SHA" "$RUNNER_TEMP/vinto-foff05-artifacts"
+      - name: Verify output tar and manifest SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          stem="vinto-mvp-frontend-$TARGET_SHA"
+          archive="$RUNNER_TEMP/vinto-foff05-artifacts/$stem.tar.gz"
+          manifest="$RUNNER_TEMP/vinto-foff05-artifacts/$stem.manifest"
+          test -s "$archive"
+          test -s "$manifest"
+          grep -Fxq "VINTO_MVP_ARTIFACT_COMMIT=$TARGET_SHA" "$manifest"
+          expected="$(sed -n 's/^VINTO_MVP_ARTIFACT_SHA256=//p' "$manifest")"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -
+          echo "FOFF05_PORTABLE_ARTIFACT=PASS"
+          echo "FOFF05_ARTIFACT_SHA256=$expected" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vinto-mvp-frontend-foff05-${{ env.TARGET_SHA }}
+          path: |
+            ${{ runner.temp }}/vinto-foff05-artifacts/vinto-mvp-frontend-*.tar.gz
+            ${{ runner.temp }}/vinto-foff05-artifacts/vinto-mvp-frontend-*.manifest
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
