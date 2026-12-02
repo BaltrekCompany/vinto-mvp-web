@@ -3,7 +3,7 @@
  * authoritative for any synchronization. Operational dates use VINTO time.
  */
 export type ActivePreparation=Readonly<{
-  id:string;machineCode:string;assignmentId:string;capturedContextAt:string;
+  id:string;machineCode:string;assignmentId:string;capturedContextAt:string;formCode:string;formVersion:number;
 }>;
 export type ActivePreparationDetail=Readonly<{
   operatingDate:string;issuedAt:string;expiresAt:string;
@@ -37,5 +37,15 @@ export function activeSignedPreparations<T extends ActivePreparation>(
     if(!prev||Date.parse(row.capturedContextAt)>Date.parse(prev.capturedContextAt))
       newest.set(row.machineCode,row);
   }
-  return eligible.filter(row=>newest.get(row.machineCode)?.assignmentId===row.assignmentId);
+  const latestByForm=new Map<string,T>();
+  for(const row of eligible){
+    if(newest.get(row.machineCode)?.assignmentId!==row.assignmentId)continue;
+    const key=[row.machineCode,row.assignmentId,row.formCode,row.formVersion].join("|");
+    const previous=latestByForm.get(key);
+    if(!previous||Date.parse(row.capturedContextAt)>Date.parse(previous.capturedContextAt)||
+       (row.capturedContextAt===previous.capturedContextAt&&row.id>previous.id))
+      latestByForm.set(key,row);
+  }
+  const chosen=new Set([...latestByForm.values()].map(row=>row.id));
+  return eligible.filter(row=>chosen.has(row.id));
 }
