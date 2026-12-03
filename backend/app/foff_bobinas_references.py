@@ -8,7 +8,7 @@ import hashlib
 from app.capture_service import load_fields, load_groups, published_form_version
 from app.quality.offline_capture_scope import _canonical
 
-BOBINAS_CODES = frozenset({"VINTO-P1-01", "VINTO-P1-02", "VINTO-P1-04", "VINTO-P1-05", "VINTO-P1-31", "VINTO-MP3-01"})
+BOBINAS_CODES = frozenset({"VINTO-P1-01", "VINTO-P1-02", "VINTO-P1-03", "VINTO-P1-04", "VINTO-P1-05", "VINTO-P1-31", "VINTO-MP3-01"})
 
 
 class BobinasReferencesUnavailable(ValueError):
