@@ -7,7 +7,7 @@ CREATE TABLE vinto_txn.offline_bobinas_review (
   author_user_id uuid NOT NULL REFERENCES vinto_master."user"(id),
   device_key uuid NOT NULL,
   assignment_id uuid NOT NULL REFERENCES vinto_txn.assignment(id),
-  form_code text NOT NULL CHECK (form_code IN ('VINTO-P1-01','VINTO-P1-02','VINTO-P1-04','VINTO-P1-05','VINTO-P1-31','VINTO-MP3-01')),
+  form_code text NOT NULL CHECK (form_code IN ('VINTO-P1-01','VINTO-P1-02','VINTO-P1-03','VINTO-P1-04','VINTO-P1-05','VINTO-P1-31','VINTO-MP3-01')),
   form_version integer NOT NULL CHECK (form_version > 0),
   machine_code text NOT NULL,
   payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
