@@ -73,6 +73,9 @@ class Settings(BaseSettings):
     offline_conversion_preparation_enabled: bool = False
     offline_rebobinado_preparation_enabled: bool = False
     offline_rebobinado_capture_enabled: bool = False
+    # FOFF-07, disabled until signed Bobinas contracts and PG17 migration are validated.
+    offline_bobinas_preparation_enabled: bool = False
+    offline_bobinas_capture_enabled: bool = False
     # FOFF-03: operational write OFF until migration, CI and mobile QA PASS.
     offline_conversion_capture_enabled: bool = False
     offline_conversion_capture_signing_seed_hex: SecretStr | None = None
