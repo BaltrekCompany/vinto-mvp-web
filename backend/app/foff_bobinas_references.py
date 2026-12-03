@@ -1,7 +1,7 @@
 """FOFF-04 — signed reference *content* for Bobinas Offline.
 
 Presentation data only; this function does not authorize a capture.
-Bobinas central forms are persisted only by the authenticated server. F3/P1-03 is a separate transactional operation, NOT included in this authority.
+Bobinas central forms use central capture. F3/P1-03 is admitted as a signed\npreparation but must be persisted by the distinct atomic bobbin service.
 """
 import hashlib
 
