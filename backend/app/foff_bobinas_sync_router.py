@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, UUID4
 
 from app import capture_service
+from app.bobbins import service as bobbins_service
 from app.assignments import service as assignment_service
 from app.auth.dependencies import require_permission
 from app.auth.permissions import PRODUCTION_CAPTURE
@@ -205,6 +206,22 @@ def _verified_capture_authority(body:OfflineBobinasIn,user:AuthenticatedUser):
     return datetime.now(timezone.utc)>=expires
 
 
+def _submit_operational_capture(connection, body, user, request_id, gate):
+    """F3 must use the atomic bobbin + quality_release service, never central capture."""
+    if body.form_code == "VINTO-P1-03":
+        return bobbins_service.submit_bobbin_production(
+            connection, actor_id=user.user_id, capture_id=body.capture_id,
+            assignment_id=body.assignment_id, device_key=str(body.device_key),
+            values=body.values, request_id=request_id, sectors=user.sectors, gate=gate,
+        )
+    return capture_service.submit_production_capture(
+        connection, actor_id=user.user_id, capture_id=body.capture_id,
+        form_code=body.form_code, assignment_id=body.assignment_id,
+        device_key=str(body.device_key), values=body.values,
+        request_id=request_id, sectors=user.sectors, gate=gate,
+    )
+
+
 class OriginalContextChanged(Exception):
     """The signed OT/line/turn no longer matches the registered context."""
 
@@ -294,7 +311,8 @@ def receive_bobinas_capture(
 
 
 def _accept_bobinas_capture_locked(body,response,user,connection,context,expired,capture_expired):
-    decision=authorize(connection,user,Operation.PRODUCTION_CAPTURE,
+    operation=(Operation.BOBBIN_PRODUCTION if body.form_code=="VINTO-P1-03" else Operation.PRODUCTION_CAPTURE)
+    decision=authorize(connection,user,operation,
                        body.machine_code,body.form_code,lock=False)
     if not decision.allowed or decision.effective_version!=body.form_version:
         raise HTTPException(403,"Permiso o versión no vigente")
@@ -307,13 +325,8 @@ def _accept_bobinas_capture_locked(body,response,user,connection,context,expired
         # Never claim a duplicate by header alone. The normal production
         # service compares the persisted *values* under capture_id lock.
         request_id=str(uuid.uuid4())
-        gate=gate_for(user,"enforce",request_id,Operation.PRODUCTION_CAPTURE)
-        result=capture_service.submit_production_capture(
-            connection,actor_id=user.user_id,capture_id=body.capture_id,
-            form_code=body.form_code,assignment_id=body.assignment_id,
-            device_key=str(body.device_key),values=body.values,request_id=request_id,
-            sectors=user.sectors,gate=gate,
-        )
+        gate=gate_for(user,"enforce",request_id,operation)
+        result=_submit_operational_capture(connection,body,user,request_id,gate)
         if result.created:
             raise HTTPException(409,"Captura existente no reconciliable")
         response.status_code=200
@@ -343,12 +356,7 @@ def _accept_bobinas_capture_locked(body,response,user,connection,context,expired
         # differs from the signed original, roll back the business capture
         # (including any pallet), then persist a 202 review in the outer tx.
         with connection.transaction():
-            result=capture_service.submit_production_capture(
-                connection,actor_id=user.user_id,capture_id=body.capture_id,
-                form_code=body.form_code,assignment_id=body.assignment_id,
-                device_key=str(body.device_key),values=body.values,request_id=request_id,
-                sectors=user.sectors,gate=gate,
-            )
+            result=_submit_operational_capture(connection,body,user,request_id,gate)
             _require_original_context(
                 connection,context=context,assignment_id=body.assignment_id,
                 sectors=user.sectors,
@@ -388,7 +396,7 @@ def reconcile_bobinas_capture(
     _enabled()
     row=_stored(connection,capture_id,user.user_id)
     if row:
-        decision=authorize(connection,user,Operation.PRODUCTION_CAPTURE,row[5],row[2],lock=False)
+        decision=authorize(connection,user,(Operation.BOBBIN_PRODUCTION if row[2]=="VINTO-P1-03" else Operation.PRODUCTION_CAPTURE),row[5],row[2],lock=False)
         if not decision.allowed: raise HTTPException(403,"Permiso insuficiente")
         return {"found":True,"outcome":"accepted","operational_registered":True,
                 "capture_id":str(capture_id),"operational_capture_id":str(capture_id)}
@@ -399,7 +407,7 @@ def reconcile_bobinas_capture(
     if not row:
         return Response(content='{"found":false}',status_code=404,
                         media_type="application/json",headers={"Cache-Control":"no-store"})
-    decision=authorize(connection,user,Operation.PRODUCTION_CAPTURE,row[1],row[2],lock=False)
+    decision=authorize(connection,user,(Operation.BOBBIN_PRODUCTION if row[2]=="VINTO-P1-03" else Operation.PRODUCTION_CAPTURE),row[1],row[2],lock=False)
     if not decision.allowed: raise HTTPException(403,"Permiso insuficiente")
     return {"found":True,"outcome":"review","reason":row[3],
             "operational_registered":False,"capture_id":str(capture_id),"payload_sha256":row[4]}
