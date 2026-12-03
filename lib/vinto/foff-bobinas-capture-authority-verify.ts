@@ -69,7 +69,7 @@ export async function verifyBobinasCaptureAuthority(
      typeof p.device_key!=="string"||!UUID4.test(p.device_key)||
      typeof p.assignment_id!=="string"||!UUID.test(p.assignment_id)||
      typeof p.machine_code!=="string"||!MACHINE.test(p.machine_code)||
-     typeof p.form_code!=="string"||!/^(VINTO-P1-(01|02|04|05|31)|VINTO-MP3-01)$/.test(p.form_code)||
+     typeof p.form_code!=="string"||!/^(VINTO-P1-(01|02|03|04|05|31)|VINTO-MP3-01)$/.test(p.form_code)||
      !Number.isSafeInteger(p.form_version)||Number(p.form_version)<1||
      typeof p.snapshot_id!=="string"||!UUID4.test(p.snapshot_id)||
      typeof p.grant_id!=="string"||!UUID.test(p.grant_id)||
