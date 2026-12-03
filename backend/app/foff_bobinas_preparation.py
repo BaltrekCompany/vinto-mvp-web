@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from app.quality.offline_capture_scope import _b64, _canonical
 
 DOMAIN = b"VINTO-FOFF-BOBINAS-PREPARATION-V1\x00"
-BOBINAS_CODES = frozenset({"VINTO-P1-01", "VINTO-P1-02", "VINTO-P1-04", "VINTO-P1-05", "VINTO-P1-31", "VINTO-MP3-01"})
+BOBINAS_CODES = frozenset({"VINTO-P1-01", "VINTO-P1-02", "VINTO-P1-03", "VINTO-P1-04", "VINTO-P1-05", "VINTO-P1-31", "VINTO-MP3-01"})
 
 
 def bobinas_preparation_public_pin(seed_hex: str) -> dict:
