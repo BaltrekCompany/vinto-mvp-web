@@ -381,7 +381,7 @@ def prepare_bobinas_context(
             if not any(str(x["assignment_id"]) == str(a.id) and x["status"] == "in_production"
                        for x in status["assignments"]):
                 raise HTTPException(status_code=409, detail="Línea no iniciada")
-        decision = authorize(connection, user, Operation.PRODUCTION_CAPTURE,
+        decision = authorize(connection, user, (Operation.BOBBIN_PRODUCTION if body.form_code == "VINTO-P1-03" else Operation.PRODUCTION_CAPTURE),
                              a.machine_code, body.form_code, lock=False)
         if not decision.allowed or decision.grant_id is None or decision.effective_version is None:
             raise HTTPException(status_code=403, detail="Concesión no vigente")
