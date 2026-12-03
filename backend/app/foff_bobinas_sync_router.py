@@ -350,7 +350,7 @@ def _accept_bobinas_capture_locked(body,response,user,connection,context,expired
         return {"capture_id":str(body.capture_id),"payload_sha256":body.payload_sha256,"outcome":"review",
                 "reason":reason,"operational_registered":False,"technical_acceptance":True}
     request_id=str(uuid.uuid4())
-    gate=gate_for(user,"enforce",request_id,Operation.PRODUCTION_CAPTURE)
+    gate=gate_for(user,"enforce",request_id,operation)
     try:
         # Nested PostgreSQL savepoint: if the server's actual assignment
         # differs from the signed original, roll back the business capture
