@@ -1,0 +1,38 @@
+# FOFF-07 — Bobinas Offline · expediente técnico consolidado
+Fecha: 2026-12-03 · Rama: `feature/foff07-bobinas-offline-20261203` · Base productiva: `aaa0235ba7546fcfb14fa11df92d4fdb1a1e4aba` (FOFF-06).
+
+## Decisión de entrega
+**NO GO para despliegue integral y para activar flags** hasta resolver y probar los bloqueantes indicados. Este expediente es único para FOFF-07; no abrir PR por subincremento. GitHub concentra código, CI y artefactos; Claude Code realiza cualquier migración o despliegue VPS posterior a un CI PASS y autorización de salida.
+
+## Trabajo presente en la rama
+- Preparación autenticada para formularios centrales P1-01, P1-02, P1-04, P1-05, P1-31 y MP3-01, respetando concesión de máquina y versión publicada.
+- Envolventes independientes firmadas Ed25519 para preparación y autoridad de captura; reutilización de las claves ya enroladas, segregando dominios.
+- Perfil local cifrado, borradores, cola, sincronización y reconciliación; revisión durable e inmutable de capturas expiradas o de contexto obsoleto.
+- Proyección de preparaciones firmadas del día operativo VINTO, escogiendo la asignación firmada más reciente por máquina para evitar OT históricas y tarjetas duplicadas.
+- Migración aditiva `0036_offline_bobinas_review.sql` sobre secuencia existente `0032`–`0035`, con concesión condicional para `vinto_app`.
+
+## Bloqueantes comprobados en revisión de código
+1. **F3 / P1-03 no está implementado en offline**. `BOBINAS_CODES` y el editor lo excluyen expresamente. F3 crea bobina y estado de Calidad en una operación transaccional diferenciada; no enrutarlo como captura central sin un contrato de idempotencia por bobina, validación de genealogía, referencias y rollback atómico. Requiere receptor específico y pruebas de concurrencia/reintento.
+2. **Cobertura por máquina incompleta hasta contrastar datos reales**. El código solo permite seis códigos; las concesiones y versiones efectivas de todas las máquinas deben inventariarse a partir del contrato de `production_machines`, diferenciando formularios centrales y vinculados a bobina.
+3. **Sin pruebas FOFF-07 incorporadas en la rama revisada**. Exigir suites de preparación, firma, expiración, duplicado, nueva OT, autorización revocada, reintento, 202 vs captura real, siete contratos y CI PostgreSQL 17. No afirmar PASS sin evidencia de ejecuciones.
+4. **Preparación manual aún necesaria**. Existe botón “Preparar todos los formularios”; no está implementada una preparación automática por transición de OT. No omitir enrolamiento, clave local o validación autenticada.
+5. **Solo se puede identificar la última OT firmada en el dispositivo cuando no hay red**. El cliente no puede descubrir una nueva OT publicada en servidor sin conectividad: al reconectar, refrescar el contexto antes de anunciar vigencia y no reutilizar sobre una OT nueva.
+
+## Matriz de aceptación para el mismo PR
+- Cada máquina muestra exactamente sus formularios efectivamente autorizados y la versión publicada; no aparecen formularios de otra máquina.
+- OT A → OT B: desaparición de A del listado visible, preservando cifrados sus pendientes para conciliación; sin confundir desaparición visual con borrado.
+- “Preparar todos” dos veces en la misma OT: sin tarjetas repetidas; una misma captura sincronizada dos veces: una sola captura operativa.
+- Reintentos de F3 tras timeout: **una sola bobina, un solo estado de Calidad** y recibo de idempotencia consistente.
+- Pérdida de conectividad, recarga y reinicio móvil: borradores cifrados y pendientes íntegros; sincronización exclusivamente por autor original y permisos actuales.
+- Migración 0036 ensayada con 0032–0035 existentes y en PostgreSQL 17 limpio, sin colisiones ni modificación destructiva; backend y frontend CI completos.
+- Flags `OFFLINE_BOBINAS_PREPARATION_ENABLED` y `OFFLINE_BOBINAS_CAPTURE_ENABLED` permanecen OFF hasta aceptación.
+
+## Pautas de cierre y despliegue
+1. Completar F3 y el inventario de formularios de todas las máquinas en **esta misma rama**.
+2. Añadir pruebas automatizadas de seguridad, idempotencia, referencia, OT y migraciones; resolver fallos antes de reejecutar CI largo.
+3. Confirmar CI íntegro, hashes de artefacto y un único informe de evidencia adjunto al PR.
+4. Solo después: construir y proporcionar artefacto portable y script PowerShell; desplegar con Claude Code sobre VPS a producción controlada, migración 0036 y flags según resultados, sin abrir un entorno QA alterno.
+5. Testers validan móvil offline/reconexión; registrar incidencias como nuevos commits en este PR, no PR adicionales.
+
+## Estado de revisión
+Revisión de fuente: parcial, sin ejecución CI ni pruebas manuales en dispositivo. No hay justificación técnica para declarar FOFF07=PASS ni para emitir un prompt de despliegue todavía.
