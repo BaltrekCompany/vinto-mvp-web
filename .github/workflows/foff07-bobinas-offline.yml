@@ -1,0 +1,114 @@
+name: FOFF07 Bobinas Offline targeted validation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/foff07-bobinas-offline.yml'
+      - 'backend/app/foff_bobinas_*.py'
+      - 'backend/app/offline_production.py'
+      - 'backend/migrations/0036_offline_bobinas_review.sql'
+      - 'backend/tests/test_foff07_*.py'
+      - 'lib/vinto/foff-bobinas-*'
+      - 'components/vinto/foff-bobinas-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Compile FOFF07 backend
+        working-directory: backend
+        run: python -B -m compileall -q app/foff_bobinas_sync_router.py app/foff_bobinas_preparation.py app/foff_bobinas_capture_authority.py app/foff_bobinas_references.py app/offline_production.py
+      - name: Bobinas contracts without database provisioning
+        working-directory: backend
+        run: python -B -m pytest -q tests/test_foff07_bobinas_contract.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Frontend static contract
+        run: |
+          node --input-type=module - <<'JS'
+          import {readFileSync} from 'node:fs';
+          const paths=[
+            'lib/vinto/foff-bobinas-prepare.ts',
+            'lib/vinto/foff-bobinas-preparation-verify.ts',
+            'lib/vinto/foff-bobinas-capture-authority-verify.ts',
+            'lib/vinto/foff-bobinas-local-navigation.ts',
+            'lib/vinto/foff-bobinas-local-queue.ts',
+            'components/vinto/foff-bobinas-preparation.tsx',
+          ];
+          for(const p of paths){
+            const t=readFileSync(p,'utf8');
+            if(!t.includes('03'))throw Error('F3 missing in '+p);
+          }
+          JS
+  migration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: foff07-disposable-only
+          POSTGRES_DB: postgres
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U ci_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      APP_ENV: ci
+      TEST_DATABASE_URL: postgresql://ci_admin:foff07-disposable-only@127.0.0.1:5432/vinto_ci_test
+      TEST_ADMIN_DATABASE_URL: postgresql://ci_admin:foff07-disposable-only@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://ci_admin:foff07-disposable-only@127.0.0.1:5432/vinto_ci_unused
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install -r backend/requirements.txt
+      - name: Verify final migrations are correctly ordered
+        working-directory: backend
+        run: |
+          python -B - <<'PY'
+          from migrate import read_migrations
+          last=[x.filename for x in read_migrations()][-5:]
+          expected=["0032_rewinding_export_backend.sql","0033_offline_conversion_review.sql","0034_offline_rebobinado_review.sql","0035_rebobinado_p110_review.sql","0036_offline_bobinas_review.sql"]
+          assert last==expected, (last,expected)
+          print("FOFF07_MIGRATION_SEQUENCE=PASS")
+          PY
+      - name: Rebuild disposable PG17 schema and check
+        working-directory: backend
+        run: |
+          python -B prepare_test_db.py
+          python -B migrate.py --target test --check
+      - name: Confirm F3 technical review DDL and immutable trigger
+        run: |
+          python - <<'PY'
+          import os,psycopg
+          with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as c:
+            row=c.execute("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='vinto_txn.offline_bobinas_review'::regclass AND contype='c'").fetchall()
+            assert any('VINTO-P1-03' in x[0] for x in row),row
+            triggers=c.execute("SELECT tgname FROM pg_trigger WHERE tgrelid='vinto_txn.offline_bobinas_review'::regclass AND NOT tgisinternal").fetchall()
+            assert any(x[0]=='immutable_offline_bobinas_review' for x in triggers),triggers
+            print("FOFF07_PG17_SCHEMA=PASS")
+          PY
