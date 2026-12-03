@@ -39,7 +39,7 @@ export async function prepareBobinasForm(
 ):Promise<{preparationId:string;formCode:string;machineCode:string}>{
   if(!isUuid4(request.assignmentId)&&!/^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(request.assignmentId))
     throw new Error("foff_bobinas_invalid_assignment");
-  if(!/^(VINTO-P1-(01|02|04|05|31)|VINTO-MP3-01)$/.test(request.formCode)||request.formVersion<1||
+  if(!/^(VINTO-P1-(01|02|03|04|05|31)|VINTO-MP3-01)$/.test(request.formCode)||request.formVersion<1||
      !Number.isSafeInteger(request.formVersion)||!request.localPassphrase)
     throw new Error("foff_bobinas_invalid_target");
   if(typeof navigator!=="undefined"&&!navigator.onLine)
