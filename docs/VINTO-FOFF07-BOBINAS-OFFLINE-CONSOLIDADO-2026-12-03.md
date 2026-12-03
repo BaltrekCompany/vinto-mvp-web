@@ -36,3 +36,11 @@ Fecha: 2026-12-03 · Rama: `feature/foff07-bobinas-offline-20261203` · Base pro
 
 ## Estado de revisión
 Revisión de fuente: parcial, sin ejecución CI ni pruebas manuales en dispositivo. No hay justificación técnica para declarar FOFF07=PASS ni para emitir un prompt de despliegue todavía.
+
+## Implementación incremental dentro del mismo PR #287 — 03/dic/2026
+- Se amplió el contrato firmado y la preparación F3/P1-03 al conjunto Bobinas; `production_machines` ya publica F3 separadamente como formulario ligado a la bobina cuando su concesión efectiva existe.
+- El receptor selecciona `Operation.BOBBIN_PRODUCTION` para F3 y delega en `bobbins.service.submit_bobbin_production`, conservando creación atómica de captura, bobina, secuencia y `quality_release` en estado pending. Los demás formularios continúan por captura central.
+- Migración 0036 admite F3 en recibos técnicos sin crear una segunda tabla de bobinas. Revisar una base limpia y una base con 0032–0035 antes de ejecutar migraciones reales.
+- Incorporados `backend/tests/test_foff07_bobinas_contract.py` y workflow específico `foff07-bobinas-offline.yml`: contrato rápido sin PostgreSQL y comprobación aislada PG17 de secuencia/DDL.
+- No se declara PASS ni GO mientras los workflows estén en cola o sin resultado. Aún se requiere comprobación E2E de edición, firma, sincronización, cambio de OT, reintento F3 y prueba real de permisos/formularios de MP1/MP3.
+- Conservación de la metodología: **un PR**, correcciones como commits al mismo PR, sin VPS, merge ni flags anticipados.
