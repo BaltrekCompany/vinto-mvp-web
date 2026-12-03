@@ -44,3 +44,11 @@ Revisión de fuente: parcial, sin ejecución CI ni pruebas manuales en dispositi
 - Incorporados `backend/tests/test_foff07_bobinas_contract.py` y workflow específico `foff07-bobinas-offline.yml`: contrato rápido sin PostgreSQL y comprobación aislada PG17 de secuencia/DDL.
 - No se declara PASS ni GO mientras los workflows estén en cola o sin resultado. Aún se requiere comprobación E2E de edición, firma, sincronización, cambio de OT, reintento F3 y prueba real de permisos/formularios de MP1/MP3.
 - Conservación de la metodología: **un PR**, correcciones como commits al mismo PR, sin VPS, merge ni flags anticipados.
+
+## Corrección de fallos de CI — 03/dic/2026
+Análisis de GitHub Actions sobre SHA `69c9a582`:
+- FOFF07 `contracts` FAIL: el workflow invocaba `pytest` sin instalarlo (error `No module named pytest`); se añadió `pytest` solo al job rápido FOFF07.
+- RBE-04 y TUB PG17 FAIL: ambos ejecutaban `test_sector_scope.StaticScopeTests.test_existing_migrations_are_intact_and_only_the_known_ones_exist`; la lista de hashes fijados terminaba en 0035 y rechazaba la migración legítima 0036. Se añadió el hash exacto de 0036 (`e453b7652dcc93aeff80c7ac1bc7127bbab8f171c55e6e0912b6e92e83c4c06d`) sin alterar los históricos.
+- El job PostgreSQL 17 de FOFF07 terminó PASS en el intento analizado; los fallos anteriores no demuestran un defecto de aplicación de DDL.
+- Correcciones incorporadas en commits `d3c22867` y `3c334fda`. **No interpretar como PASS**: el SHA final `3c334fdaa70dcc021df95483b2e747b22854ca82` inició nuevos workflows que requieren resultados.
+- No hubo merge, migración de VPS, despliegue ni activación de flags.
