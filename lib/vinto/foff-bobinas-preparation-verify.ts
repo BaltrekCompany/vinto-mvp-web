@@ -12,7 +12,7 @@ const BASE64 = /^[A-Za-z0-9_-]+$/;
 const CLOCK = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MACHINE = /^[A-Za-z0-9_.-]{1,48}$/;
-const FORMS = new Set(["VINTO-P1-01","VINTO-P1-02","VINTO-P1-04","VINTO-P1-05","VINTO-P1-31","VINTO-MP3-01"]);
+const FORMS = new Set(["VINTO-P1-01","VINTO-P1-02","VINTO-P1-03","VINTO-P1-04","VINTO-P1-05","VINTO-P1-31","VINTO-MP3-01"]);
 const ENVELOPE = ["algorithm","key_id","public_key_b64url","payload","signature_b64url"];
 const PAYLOAD = ["schema","kind","issuer","audience","snapshot_id","subject_user_id",
   "device_key","issued_at","expires_at","context"];
