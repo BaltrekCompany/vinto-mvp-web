@@ -18,7 +18,7 @@ import {unlockLocalVault} from "@/lib/vinto/offline-vault";
 
 type Offer=Readonly<{code:string;name:string;version:number}>;
 type Props=Readonly<{assignmentId:string;machineCode:string;offers:readonly Offer[]}>;
-const supported=new Set(["VINTO-P1-01","VINTO-P1-02","VINTO-P1-04","VINTO-P1-05","VINTO-P1-31","VINTO-MP3-01"]);
+const supported=new Set(["VINTO-P1-01","VINTO-P1-02","VINTO-P1-03","VINTO-P1-04","VINTO-P1-05","VINTO-P1-31","VINTO-MP3-01"]);
 export function BobinasOfflinePreparation({assignmentId,machineCode,offers}:Props){
   const permitted=offers.filter(o=>supported.has(o.code));
   const [passphrase,setPassphrase]=useState("");
