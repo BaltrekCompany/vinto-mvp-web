@@ -9,6 +9,9 @@ on:
       - 'backend/tests/test_foff07_*.py'
       - 'lib/vinto/foff-bobinas-*'
       - 'components/vinto/foff-bobinas-*'
+      - 'components/vinto/foff-conversion-workspace.tsx'
+      - 'app/page.tsx'
+      - 'scripts/foff07-bobinas-ui-mount.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -37,6 +40,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify Bobinas is mounted in both operator entrypoints
+        run: node --test scripts/foff07-bobinas-ui-mount.test.mjs
       - name: Frontend static contract
         run: |
           node --input-type=module - <<'JS'
