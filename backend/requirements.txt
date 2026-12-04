@@ -1,4 +1,7 @@
 fastapi==0.142.2
+# FOFF07_DEPLOY02: 1.46.0 breaks FastAPI 0.142.2 ASGI telemetry on /health.
+# Keep the exact version verified healthy on production and in the release probe.
+opentelemetry-api==1.45.3
 uvicorn==0.54.0
 psycopg[binary]==3.3.6
 pydantic-settings==2.15.0
