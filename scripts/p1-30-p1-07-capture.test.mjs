@@ -247,7 +247,8 @@ test("alcance actualizado: Rebobinado conserva sus formularios y P1-07 añade ma
   assert.equal(manifest.scope.forms.length, 26, "RG01 es la única incorporación");
   assert.deepEqual(JSON.parse(read("backend/seed_data/forms/VINTO-MP3-01.json")).machines, ["MP3"], "ningún vínculo accidental con Rebobinado");
   const migrations = readdirSync(join(root, "backend/migrations")).filter((f) => f.endsWith(".sql"));
-  assert.equal(migrations.length, 35, "31 base + RBE 0032 + FOFF 0033 + Rebobinado 0034 + P1-10 review 0035");
+  assert.equal(migrations.length, 36, "31 base + RBE 0032 + FOFF 0033 + Rebobinado 0034 + P1-10 review 0035 + Bobinas 0036");
+  assert.ok(migrations.includes("0036_offline_bobinas_review.sql"), "FOFF-07 adds the Bobinas immutable review receipt");
   assert.ok(migrations.includes("0035_rebobinado_p110_review.sql"), "FOFF-06 extends immutable P1-10 technical review via additive migration");
   assert.ok(migrations.includes("0034_offline_rebobinado_review.sql"), "FOFF-04 adds an isolated immutable review table");
   assert.ok(migrations.includes("0032_rewinding_export_backend.sql"));
