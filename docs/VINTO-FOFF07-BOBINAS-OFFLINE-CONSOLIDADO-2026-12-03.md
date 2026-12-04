@@ -62,3 +62,22 @@ Análisis de GitHub Actions sobre SHA `69c9a582`:
 - Corrección GitHub dentro del mismo PR #287: `backend/requirements.txt` fija `opentelemetry-api==1.45.3`; el workflow FOFF07 incluye una comprobación HTTP real de `/health` sobre Uvicorn/FastAPI con la dependencia instalada, además de `pip check` y verificación de versión. Pendiente confirmación de GitHub Actions para el SHA final.
 - No aplicar nuevamente la migración `0036_offline_bobinas_review.sql`, ni recrear entornos QA ni repetir suites integrales en VPS. En el siguiente despliegue, instalar backend del commit exacto con entorno reconstruido desde requirements corregidos y frontend portable del mismo SHA, confirmar `/health` antes de activar y conservar rollback.
 - No aceptar el atajo de modificar únicamente el venv inactivo: debe quedar reproducible desde GitHub para futuros releases. No afirmar QA móvil hasta ejecutar pruebas reales con una OT vigente.
+
+
+## FOFF07_DEPLOY03 — 04/dic/2026, 15:43 GMT-5 — PASS técnico (informe Claude Code)
+
+**Fuente:** informe del operador Claude Code en VPS comunicado por el usuario; estos datos registran la evidencia operativa reportada y no equivalen a una inspección independiente de la VPS.
+
+- **Commit anterior:** `7acd215c6d260e3c5b49ec221f4f39d13ba790ae`. **Commit productivo activo:** `264048706b85bbb2e11a76a7bea39bdead4d7918` desde 2026-12-04 15:43 GMT-5. PR #287 en Draft, sin merge.
+- **Artefacto portable E2-D2:** `vinto-mvp-frontend-264048706b85bbb2e11a76a7bea39bdead4d7918.tar.gz`; SHA-256 `accee75eaadee51539affde132b5c1e3fb8cee6d8898d4a56803a1787687c2c9`; manifiesto consistente; bundle servido por dominio idéntico al instalado.
+- **Backend reproducible:** `fastapi==0.142.2` y `opentelemetry-api==1.45.3`; `pip check` PASS; prueba local previa en puerto 8199 con DB de solo lectura: `/health` HTTP 200, `/api/health` HTTP 200 y ruta Bobinas sin sesión HTTP 401. Tras activar: healthchecks 200, backend, frontend, Nginx y PostgreSQL sanos. No repetir el incidente de `opentelemetry-api 1.46.0`.
+- **Migración:** 0036 ya aplicada, sin nueva ejecución; 36 migraciones. SHA-256 de 0036 `e453b7652dcc93aeff80c7ac1bc7127bbab8f171c55e6e0912b6e92e83c4c06d`.
+- **Respaldo verificado:** `/home/ubuntu/vinto-mvp-backups/vinto-mvp-vinto_piloto-20261204-204140-3043018.dump`; SHA-256 `858ffcfae463ffdbaf750da57381b3bcc368abeb99f23dc126cf5951820ceeda`.
+- **UI montada:** selector Conversión / Rebobinado / Bobinas; `BobinasOfflineWorkspace` y `BobinasOfflinePreparation` presentes en bundle, textos de “todavía no está habilitado” eliminados. **No se probó navegador ni móvil**.
+- **Flags:** `OFFLINE_BOBINAS_PREPARATION_ENABLED=ON`, `OFFLINE_BOBINAS_CAPTURE_ENABLED=ON`, sin cambio a Calidad, Conversión o Rebobinado. Regresión mínima PASS; receptores protegidos con 401 sin sesión. Sin capturas de Bobinas reales.
+- **Datos operativos:** 136 capturas previas y posteriores, 0 revisiones Bobinas. MP1/MP3: OT del 03/12 vencidas, preparación actual respondería 409. Concesiones: `qa.operacion` MP1 P1-02/P1-03/P1-04 y MP3 P1-03/P1-04/MP3-01; `qa.usr06.20261109` MP1 P1-01; `qa.operacion2` ninguna; P1-05/P1-31 sin concesiones QA. Preparación, firma y validación de receptor comprobadas solamente por simulación en memoria de vigencia, sin escritura.
+- **Rollback:** release anterior intacto; comando de referencia `CONFIRM=yes bash /home/ubuntu/vinto-mvp-ops/scripts/rollback.sh version 7acd215c6d260e3c5b49ec221f4f39d13ba790ae`; no ejecutado porque despliegue PASS.
+- **Evidencia VPS:** `/home/ubuntu/vinto-mvp-ops/evidence/FOFF-07-DEPLOY03-20261204T204139Z/`; SHA-256 de `SHA256SUMS`: `9a598abd815da914dfbcdcf515e6fd86bf9815279dd0263c2feee6c2d7062ad5`.
+- **QA funcional pendiente:** Supervisión habilita OT actuales MP1/MP3; recargar app online sin borrar datos locales; preparar con clave local; verificar filtro por OT/máquina y no duplicación; captura sin Internet, autoguardado, reconexión, reintento F3 (una sola bobina y estado Calidad); comprobación rápida de Calidad/Conversión/Rebobinado. Detalle visual menor: `foff-bobinas-workspace.tsx` aún muestra nombre genérico para `VINTO-P1-03`.
+
+**Conclusión:** `FOFF07_DEPLOY03=PASS` exclusivamente técnico; **FOFF07_QA_MOVIL=PENDING**, sin afirmar aceptación funcional hasta pruebas reales.
