@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/foff07-bobinas-offline.yml'
+      - 'backend/requirements.txt'
       - 'backend/app/foff_bobinas_*.py'
       - 'backend/app/offline_production.py'
       - 'backend/migrations/0036_offline_bobinas_review.sql'
@@ -31,6 +32,41 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r backend/requirements.txt pytest
+      - name: Dependency health and actual FastAPI ASGI healthcheck
+        working-directory: backend
+        run: |
+          python -m pip check
+          python - <<'PY'
+          from importlib.metadata import version
+          assert version("opentelemetry-api") == "1.45.3", version("opentelemetry-api")
+          print("OTEL_PIN=PASS")
+          PY
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 18765 > /tmp/foff07-health.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for i in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 2 http://127.0.0.1:18765/health > /tmp/foff07-health.json; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != "1" ]; then
+            cat /tmp/foff07-health.log
+            echo "FOFF07_HEALTHCHECK=FAIL"
+            exit 1
+          fi
+          python - <<'PY'
+          import json
+          with open("/tmp/foff07-health.json") as f:
+              data=json.load(f)
+          assert data == {"status":"ok"}, data
+          print("FOFF07_HEALTHCHECK=PASS")
+          PY
       - name: Compile FOFF07 backend
         working-directory: backend
         run: python -B -m compileall -q app/foff_bobinas_sync_router.py app/foff_bobinas_preparation.py app/foff_bobinas_capture_authority.py app/foff_bobinas_references.py app/offline_production.py
