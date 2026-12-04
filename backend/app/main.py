@@ -18,6 +18,7 @@ from app.production_access import router as production_router
 from app.offline_production import router as offline_production_router
 from app.foff_conversion_sync_router import router as offline_conversion_capture_router
 from app.foff_rebobinado_sync_router import router as offline_rebobinado_capture_router
+from app.foff_bobinas_sync_router import router as offline_bobinas_capture_router
 from app.reports.router import router as reports_router
 from app.rewinding_export.router import router as rewinding_export_router
 from app.quality.machine_router import router as quality_machine_router
@@ -41,6 +42,7 @@ app.include_router(production_router)
 app.include_router(offline_production_router)
 app.include_router(offline_conversion_capture_router)
 app.include_router(offline_rebobinado_capture_router)
+app.include_router(offline_bobinas_capture_router)
 app.include_router(bobbins_router)
 app.include_router(reports_router)
 app.include_router(rewinding_export_router)
