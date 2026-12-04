@@ -52,3 +52,13 @@ Análisis de GitHub Actions sobre SHA `69c9a582`:
 - El job PostgreSQL 17 de FOFF07 terminó PASS en el intento analizado; los fallos anteriores no demuestran un defecto de aplicación de DDL.
 - Correcciones incorporadas en commits `d3c22867` y `3c334fda`. **No interpretar como PASS**: el SHA final `3c334fdaa70dcc021df95483b2e747b22854ca82` inició nuevos workflows que requieren resultados.
 - No hubo merge, migración de VPS, despliegue ni activación de flags.
+
+
+## FOFF07_DEPLOY02 BLOCKED — 04/dic/2026: dependencia no reproducible (informe Claude VPS)
+
+- Release anterior y actual: `7acd215c6d260e3c5b49ec221f4f39d13ba790ae`; el intento de activar `163f94ac3bfd32a8eb8dca65e3e9e19df1ecf887` falló en `/health` con HTTP 500 y el script de despliegue hizo rollback automático. Producción recuperó salud sin revertir 0036, sin modificación de datos y con flags de Bobinas ON. **No hubo activación productiva del frontend corregido**.
+- Frontend portable de `163f94ac`: integridad y montaje de Bobinas Offline confirmados en bundle inactivo; el defecto de UI ya estaba corregido, pero ese release no pudo activarse.
+- Diagnóstico operativo reportado: el entorno Python nuevo instaló `opentelemetry-api 1.46.0` de forma transitiva; FastAPI `0.142.2` produjo `TypeError: get_logger() takes 1 positional argument but 3 positional arguments (and 1 keyword-only argument) were given` al responder `/health`. El mismo código con `opentelemetry-api 1.45.3` respondió 200. `pip check` no detectó esta incompatibilidad de ejecución.
+- Corrección GitHub dentro del mismo PR #287: `backend/requirements.txt` fija `opentelemetry-api==1.45.3`; el workflow FOFF07 incluye una comprobación HTTP real de `/health` sobre Uvicorn/FastAPI con la dependencia instalada, además de `pip check` y verificación de versión. Pendiente confirmación de GitHub Actions para el SHA final.
+- No aplicar nuevamente la migración `0036_offline_bobinas_review.sql`, ni recrear entornos QA ni repetir suites integrales en VPS. En el siguiente despliegue, instalar backend del commit exacto con entorno reconstruido desde requirements corregidos y frontend portable del mismo SHA, confirmar `/health` antes de activar y conservar rollback.
+- No aceptar el atajo de modificar únicamente el venv inactivo: debe quedar reproducible desde GitHub para futuros releases. No afirmar QA móvil hasta ejecutar pruebas reales con una OT vigente.
