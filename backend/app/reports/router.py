@@ -1,6 +1,9 @@
 """GET /api/reports/tubetes-used: read-only MP1/MP3 tubete usage report."""
 
 import logging
+from datetime import date
+from typing import Literal
+from fastapi import Query
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -13,6 +16,11 @@ from app.reports.tubetes_service import (
     TubetesReportDataError,
     TubetesReportForbiddenError,
     get_tubetes_report,
+)
+
+from app.reports.bobinas_production_schemas import BobinasProductionReport
+from app.reports.bobinas_production_service import (
+    BobinasReportForbidden, BobinasReportSourceError, get_bobinas_report,
 )
 
 logger = logging.getLogger("uvicorn.error")
@@ -40,4 +48,25 @@ def tubetes_used_report(
     except TubetesReportDataError:
         # Never include source values, capture IDs or SQL in the public response/log.
         logger.warning("Tubetes report unavailable: P1-03 source data contract mismatch")
+        raise HTTPException(status_code=503, detail="Reporte no disponible") from None
+
+
+@router.get(
+    "/bobinas-production",
+    response_model=BobinasProductionReport,
+    responses={401: {"description": "No autenticado"}, 403: {"description": "Sin permiso de reportes o sector BOBINAS"}, 503: {"description": "Reporte no disponible"}},
+)
+def bobinas_production_report(
+    date_value: date = Query(alias="date"),
+    machine: Literal["MP1", "MP3"] = Query(),
+    user: AuthenticatedUser = Depends(require_permission(REPORT_READ)),
+    connection=Depends(get_connection),
+):
+    """Read-only report by operating date and machine; shifts are derived from records."""
+    try:
+        return get_bobinas_report(connection, sectors=user.sectors, operating_date=date_value, machine=machine)
+    except BobinasReportForbidden:
+        raise HTTPException(status_code=403, detail="Permiso insuficiente") from None
+    except BobinasReportSourceError:
+        logger.warning("Bobinas production report unavailable: invalid source record")
         raise HTTPException(status_code=503, detail="Reporte no disponible") from None
