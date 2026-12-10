@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Download, FileSpreadsheet, Printer, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { BobinasProductionReportEntry } from "@/components/vinto/bobinas-production-report";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/vinto/panels";
 import { getTubetesReport } from "@/lib/vinto/tubetes-report-api";
@@ -150,8 +151,9 @@ export function TubetesReportEntry({ onSessionLost }: { onSessionLost: () => voi
 
 export function TubetesReportPanel({ onSessionLost }: { onSessionLost: () => void }) {
     return <Panel title="Reportes" note="Consultas automáticas construidas desde registros centrales; no requieren volver a digitar información.">
-        <div className="space-y-2"><TubetesReportEntry onSessionLost={onSessionLost}/>
-            <p className="text-xs text-slate-500">Los demás reportes se habilitarán en sus incrementos correspondientes.</p>
+        <div className="space-y-3">
+            <TubetesReportEntry onSessionLost={onSessionLost}/>
+            <BobinasProductionReportEntry onSessionLost={onSessionLost}/>
         </div>
     </Panel>;
 }
