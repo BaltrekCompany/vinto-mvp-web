@@ -102,18 +102,18 @@ def build_report(operating_date, machine, productions, fibers, chemicals):
         amount = decimal(quantity) * decimal(unit_weight)
         fiber_groups[shift_code][material] += amount
     outputs = []
-    for shift_code in sorted(sections):
+    for shift_code in sorted(sections, key=lambda code: (0 if "mañ" in sections[code].lower() or "man" in sections[code].lower() else 1 if "noch" in sections[code].lower() else 2, code)):
         products = []
         for (shift, code), (ids, weight, metraje, incomplete, name, _) in sorted(product_groups.items()):
             if shift != shift_code: continue
             products.append(ProductionRow(article_code=code, product=name, bobbins=len(ids),
                 weight_kg=output_number(weight), metraje_total=None if incomplete else output_number(metraje),
                 metraje_incomplete=incomplete))
-        fiber = [MaterialRow(code=name, material=name, weight_kg=output_number(weight), source="VINTO-P1-04")
+        fiber = [MaterialRow(code="—", material=name, weight_kg=output_number(weight), source="VINTO-P1-04")
                  for name, weight in sorted(fiber_groups[shift_code].items())]
         outputs.append(ShiftSection(shift_code=shift_code, shift_name=sections[shift_code], production=products, fiber=fiber))
     daily = defaultdict(Decimal)
-    for _, code, material, total in chemicals:
+    if any(fiber_groups.values()):\n        notes.append("Fibra P1-04 no registra código de material: se muestra el nombre sin inventar código.")\n    for _, code, material, total in chemicals:
         # Invalid or blank daily text is not silently treated as zero.
         if not code or not material or total is None or not str(total).strip():
             notes.append("Algunos registros de químicos carecen de código, material o consumo diario.")
