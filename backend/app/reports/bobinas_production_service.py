@@ -113,7 +113,9 @@ def build_report(operating_date, machine, productions, fibers, chemicals):
                  for name, weight in sorted(fiber_groups[shift_code].items())]
         outputs.append(ShiftSection(shift_code=shift_code, shift_name=sections[shift_code], production=products, fiber=fiber))
     daily = defaultdict(Decimal)
-    if any(fiber_groups.values()):\n        notes.append("Fibra P1-04 no registra código de material: se muestra el nombre sin inventar código.")\n    for _, code, material, total in chemicals:
+    if any(fiber_groups.values()):
+        notes.append("Fibra P1-04 no registra código de material: se muestra el nombre sin inventar código.")
+    for _, code, material, total in chemicals:
         # Invalid or blank daily text is not silently treated as zero.
         if not code or not material or total is None or not str(total).strip():
             notes.append("Algunos registros de químicos carecen de código, material o consumo diario.")
