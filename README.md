@@ -58,3 +58,7 @@ debe mostrar el contador local y Reintentar; reiniciarlo y reintentar restaura
 el central. Con backend activo y PostgreSQL detenido, la API devuelve 503
 y la interfaz usa el mismo fallback. Comprobar que las descargas y los
 registros locales se conservan; no hay sincronización automática.
+
+## Metodologia de trabajo (VINTO Offline)
+
+La guia operativa definitiva para continuar el desarrollo en nuevos chats, con responsabilidades GitHub/ChatGPT/Claude, workflow E2-D2, PowerShell de transferencia, CI, VPS, rollback y QA, esta en [docs/METODOLOGIA-DE-TRABAJO.md](docs/METODOLOGIA-DE-TRABAJO.md). Consultarla antes de iniciar un incremento o despliegue.
