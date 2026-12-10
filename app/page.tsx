@@ -72,7 +72,7 @@ import { BOBINAS_CANDIDATES, type BobinasCandidateScreen } from "@/lib/vinto/bob
 import { candidateHistoryKey, qualityHistoryKey, qualityInboxKey, sessionScope } from "@/lib/vinto/resource-view";
 import type { CandidateAttempt, CandidateCapture } from "@/lib/vinto/candidate-form";
 import { useSession } from "@/lib/vinto/use-session";
-import { FORM_DEFINITIONS, REPORT_DEFINITIONS } from "@/lib/vinto/form-definitions";
+import { FORM_DEFINITIONS } from "@/lib/vinto/form-definitions";
 import type { FieldDefinition, FormDefinition } from "@/lib/vinto/types";
 import { bumpSessionEpoch } from "@/lib/vinto/session-epoch";
 type Front = "Bobinas" | "Rebobinado" | "Conversión" | "Calidad";
@@ -402,11 +402,7 @@ function Tracking({ front, ots, asg, userKey, canReadTubetes, onSessionLost }: {
             <PendingMetric label="Bobinas liberadas" note="Sin fuente central: el servicio de liberación y rechazo todavía no existe. No se muestra ningún valor."/>
         </div>
         <Panel title="Programado base vs operativo" note="La gestión de Supervisión no sobrescribe la línea base publicada por Jefatura. El conteo de capturas centrales por OT todavía no está disponible."><div className="overflow-x-auto"><table className="w-full min-w-[800px] text-sm"><thead className="bg-slate-50 text-left"><tr><th className="p-3">OT</th><th className="p-3">PV</th><th className="p-3">Producto</th><th className="p-3">Base</th><th className="p-3">Asignación</th></tr></thead><tbody>{visible.flatMap(o => o.lines.map(l => <tr key={`${o.id}${l.id}`} className="border-t"><td className="p-3 font-bold">{o.id} · {l.id}</td><td className="p-3">{l.pv}</td><td className="p-3">{l.productName}</td><td className="p-3">{l.quantity} {l.unit}</td><td className="p-3">{asg.some(a => a.ot === o.id && a.line === l.id && a.status === "Activa") ? "Activa" : "—"}</td></tr>))}</tbody></table></div></Panel>
-        <div className="grid gap-5 lg:grid-cols-2">
-            <Panel title="Genealogía y calidad" note="Funcionalidad pendiente."><PendingNotice>La genealogía y el estado de liberación de las bobinas todavía no tienen fuente central, por lo que no se muestran datos. El estado de Calidad de cada bobina se consulta en Calidad › Ejecución.</PendingNotice></Panel>
-            {canReadTubetes ? <TubetesReportPanel onSessionLost={onSessionLost}/> : <Panel title="Reportes" note="Tu usuario no tiene permiso para consultar los reportes de Bobinas."><PendingNotice>Solicita a un administrador que revise tu perfil y la concesión del sector Bobinas.</PendingNotice></Panel>}
-        </div>
-        <Panel title="Otros reportes" note="Estos reportes se habilitarán en sus incrementos correspondientes."><div className="space-y-2">{REPORT_DEFINITIONS.map(r => <div key={r.id} className="flex items-center justify-between gap-3 rounded-lg border p-3 font-semibold"><span>{r.name}</span><Badge variant="outline">Pendiente</Badge></div>)}</div></Panel>
+        {canReadTubetes ? <TubetesReportPanel onSessionLost={onSessionLost}/> : <Panel title="Reportes" note="Tu usuario no tiene permiso para consultar los reportes de Bobinas."><PendingNotice>Solicita a un administrador que revise tu perfil y la concesión del sector Bobinas.</PendingNotice></Panel>}
     </div>;
 }
 

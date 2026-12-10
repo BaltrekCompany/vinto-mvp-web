@@ -1,8 +1,11 @@
 """GET /api/reports/tubetes-used: read-only MP1/MP3 tubete usage report."""
 
 import logging
+from datetime import date
+from typing import Literal
+from fastapi import Query
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.auth.dependencies import require_permission
 from app.auth.permissions import REPORT_READ
@@ -13,6 +16,12 @@ from app.reports.tubetes_service import (
     TubetesReportDataError,
     TubetesReportForbiddenError,
     get_tubetes_report,
+)
+
+from app.reports.bobinas_production_pdf import production_pdf
+from app.reports.bobinas_production_schemas import BobinasProductionReport
+from app.reports.bobinas_production_service import (
+    BobinasReportForbidden, BobinasReportSourceError, get_bobinas_report,
 )
 
 logger = logging.getLogger("uvicorn.error")
@@ -41,3 +50,49 @@ def tubetes_used_report(
         # Never include source values, capture IDs or SQL in the public response/log.
         logger.warning("Tubetes report unavailable: P1-03 source data contract mismatch")
         raise HTTPException(status_code=503, detail="Reporte no disponible") from None
+
+
+@router.get(
+    "/bobinas-production",
+    response_model=BobinasProductionReport,
+    responses={401: {"description": "No autenticado"}, 403: {"description": "Sin permiso de reportes o sector BOBINAS"}, 503: {"description": "Reporte no disponible"}},
+)
+def bobinas_production_report(
+    date_value: date = Query(alias="date"),
+    machine: Literal["MP1", "MP3"] = Query(),
+    user: AuthenticatedUser = Depends(require_permission(REPORT_READ)),
+    connection=Depends(get_connection),
+):
+    """Read-only report by operating date and machine; shifts are derived from records."""
+    try:
+        return get_bobinas_report(connection, sectors=user.sectors, operating_date=date_value, machine=machine)
+    except BobinasReportForbidden:
+        raise HTTPException(status_code=403, detail="Permiso insuficiente") from None
+    except BobinasReportSourceError:
+        logger.warning("Bobinas production report unavailable: invalid source record")
+        raise HTTPException(status_code=503, detail="Reporte no disponible") from None
+
+@router.get(
+    "/bobinas-production/pdf",
+    responses={401: {"description": "No autenticado"}, 403: {"description": "Sin permiso"}, 503: {"description": "Reporte no disponible"}},
+)
+def bobinas_production_pdf(
+    date_value: date = Query(alias="date"),
+    machine: Literal["MP1", "MP3"] = Query(),
+    user: AuthenticatedUser = Depends(require_permission(REPORT_READ)),
+    connection=Depends(get_connection),
+):
+    """Same authorization and filters as the JSON endpoint. Generate PDF after read-only query."""
+    try:
+        report = get_bobinas_report(connection, sectors=user.sectors, operating_date=date_value, machine=machine)
+        content = production_pdf(report)
+    except BobinasReportForbidden:
+        raise HTTPException(status_code=403, detail="Permiso insuficiente") from None
+    except BobinasReportSourceError:
+        logger.warning("Bobinas production report PDF unavailable: invalid source record")
+        raise HTTPException(status_code=503, detail="Reporte no disponible") from None
+    return Response(
+        content=content, media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="bobinas-{date_value.isoformat()}-{machine}.pdf"',
+                 "Cache-Control": "private, no-store"},
+    )

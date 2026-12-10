@@ -59,7 +59,7 @@ app.include_router(admin_router)
 async def private_report_response(request: Request, call_next):
     """El reporte contiene información operativa y nunca debe almacenarse en cachés compartidas."""
     response = await call_next(request)
-    if request.url.path == "/api/reports/tubetes-used" or request.url.path.startswith("/api/reports/rewinding-export/"):
+    if request.url.path.startswith("/api/reports/"):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 
