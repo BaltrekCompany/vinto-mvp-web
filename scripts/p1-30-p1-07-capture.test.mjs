@@ -247,7 +247,11 @@ test("alcance actualizado: Rebobinado conserva sus formularios y P1-07 añade ma
   assert.equal(manifest.scope.forms.length, 26, "RG01 es la única incorporación");
   assert.deepEqual(JSON.parse(read("backend/seed_data/forms/VINTO-MP3-01.json")).machines, ["MP3"], "ningún vínculo accidental con Rebobinado");
   const migrations = readdirSync(join(root, "backend/migrations")).filter((f) => f.endsWith(".sql"));
-  assert.equal(migrations.length, 31, "CV-P112-01/0028 y P1-07 madre 0029/0030 son migraciones aditivas");
+  assert.equal(migrations.length, 34, "31 base + RBE 0032 + FOFF 0033 + Rebobinado 0034");
+  assert.ok(migrations.includes("0034_offline_rebobinado_review.sql"), "FOFF-04 adds an isolated immutable review table");
+  assert.ok(migrations.includes("0032_rewinding_export_backend.sql"));
+  assert.ok(migrations.includes("0033_offline_conversion_review.sql"));
+  assert.equal(migrations.filter(name => Number.parseInt(name, 10) <= 31).length, 31, "CV-P112-01/0028 y P1-07 madre 0029/0030 son migraciones aditivas");
   for (const name of ["0028_conversion_pallet_grants.sql", "0029_p107_rewinding_mother_identity.sql", "0030_p107_mother_quality_forms.sql"]) assert.ok(migrations.includes(name), `migración esperada: ${name}`);
   assert.ok(migrations.includes("0027_conversion_pallet.sql"));
   for (const file of ["lib/vinto/p1-30.ts", "lib/vinto/p1-07.ts", "lib/vinto/rebobinado-candidates.ts"]) assert.equal(/quality_release|bobbins?-api|\/api\/bobbins|from "[^"]*(bobbin|genealog)[^"]*"/i.test(code(file)), false, file);

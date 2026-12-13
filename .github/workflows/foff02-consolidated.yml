@@ -50,7 +50,9 @@ jobs:
           python -m compileall -q app
           PYTHONPATH=. python -c "from app.main import app; assert app is not None"
       - name: FOFF new endpoint and signer unit tests
-        run: PYTHONPATH=. pytest -q tests/test_foff*.py
+        run: |
+          # Select only unit suites. Explicit shell-expanded pytest paths bypass --ignore.
+          PYTHONPATH=. pytest -q $(find tests -maxdepth 1 -type f -name 'test_foff*.py' ! -name 'test_foff03_pg17_receiver.py' | sort)
       # The sector-scope suite creates a PostgreSQL template and belongs to the
       # dedicated isolated-PG17 workflows; it cannot run without a database.
       # This job runs the FOFF units, while the existing Tubetes/PG17 CI covers

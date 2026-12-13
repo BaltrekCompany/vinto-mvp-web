@@ -56,8 +56,13 @@ def principal(user_id, profiles=("OPERACION",), grants=frozenset()):
 
 class ShapeTests(unittest.TestCase):
     def test_the_four_policies_exist_and_their_admitted_sets_are_pairwise_disjoint(self):
-        self.assertEqual(set(POLICIES), {PRODUCTION, BOBBIN, Q_BOBBIN, Q_MACHINE})
-        operations = list(POLICIES)
+        rbe = Operation.REWINDING_EXPORT_CREATE
+        self.assertEqual(set(POLICIES), {PRODUCTION, BOBBIN, Q_BOBBIN, Q_MACHINE, rbe})
+        self.assertEqual(POLICIES[rbe].admitted(), frozenset({"VINTO-P1-07"}))
+        self.assertEqual(POLICIES[rbe].permission, permissions.REWINDING_EXPORT_CREATE)
+        self.assertNotEqual(POLICIES[rbe].permission, POLICIES[PRODUCTION].permission)
+        self.assertIn("VINTO-P1-07", POLICIES[PRODUCTION].admitted())
+        operations = [PRODUCTION, BOBBIN, Q_BOBBIN, Q_MACHINE]
         for index, first in enumerate(operations):
             for second in operations[index + 1:]:
                 self.assertEqual(POLICIES[first].admitted() & POLICIES[second].admitted(), frozenset(), (first, second))
@@ -101,7 +106,7 @@ class ShapeTests(unittest.TestCase):
         consumers = [str(path.relative_to(BACKEND)).replace("\\", "/") for path in sorted((BACKEND / "app").rglob("*.py"))
                      if "app/authz" not in str(path).replace("\\", "/") and re.search(r"\bapp\.authz\b|\bfrom app import authz\b", path.read_text(encoding="utf-8"))]
         # MF-13-03B PR5: los routers de asignaciones y de OT solo importan app.authz.visibility (lectura por máquina, vía el motor sin bloqueos). MF-13-01D.2A/2B/2C.1/2C.2: las cuatro rutas de captura (central, F3, Calidad por bobina y por máquina) y el manejador de errores (main.py); el resto no lo usa
-        self.assertEqual(consumers, ["app/assignments/router.py", "app/bobbins/router.py", "app/captures.py", "app/main.py", "app/production_access.py", "app/quality/capture_service.py", "app/quality/form_availability.py", "app/quality/machine_capture_service.py", "app/quality/machine_router.py", "app/quality/offline_router.py", "app/quality/offline_sync_router.py", "app/quality/router.py", "app/work_orders/router.py"])
+        self.assertEqual(consumers, ["app/assignments/router.py", "app/bobbins/router.py", "app/captures.py", "app/foff_conversion_sync_router.py", "app/foff_rebobinado_sync_router.py", "app/main.py", "app/offline_production.py", "app/production_access.py", "app/quality/capture_service.py", "app/quality/form_availability.py", "app/quality/machine_capture_service.py", "app/quality/machine_router.py", "app/quality/offline_router.py", "app/quality/offline_sync_router.py", "app/quality/router.py", "app/rewinding_export/lifecycle.py", "app/rewinding_export/repository.py", "app/rewinding_export/router.py", "app/rewinding_export/service.py", "app/work_orders/router.py"])
         self.assertIn("lock=False", (BACKEND / "app/authz/availability.py").read_text(encoding="utf-8"))  # MF-13-02: production_access y los servicios/listados de Calidad solo CONSULTAN la elegibilidad (sin bloqueos ni escrituras)
 
     def test_the_locked_tables_are_exactly_those_vinto_app_may_lock(self):
