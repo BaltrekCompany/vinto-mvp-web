@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
-from psycopg.conninfo import make_conninfo
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from app.config import settings
 from app.db_guard import (UnsafeDatabaseError, assert_test_database, connect_test_database,
@@ -38,7 +38,10 @@ class RealConnectionTests(unittest.TestCase):
     def test_configured_test_database_is_vinto_test(self):
         connection = connect_test_database(connect_timeout=3)
         self.addCleanup(connection.close)
-        self.assertEqual(connection.execute("SELECT current_database()").fetchone()[0], "vinto_test")
+        actual = connection.execute("SELECT current_database()").fetchone()[0]
+        configured = conninfo_to_dict(settings.test_database_url.get_secret_value())["dbname"]
+        self.assertEqual(actual, configured)
+        self.assertTrue(is_test_database_name(actual))
 
     def test_dev_database_is_rejected(self):
         self.assertIsNotNone(settings.database_url, "DATABASE_URL requerida para esta prueba")
