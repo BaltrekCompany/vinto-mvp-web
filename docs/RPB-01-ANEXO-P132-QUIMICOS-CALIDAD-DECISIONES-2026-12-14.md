@@ -26,3 +26,10 @@ Fecha: 2026-12-14 · Referencia funcional: Calidad > Ejecución > bobina > Contr
 
 ## Estado
 **Decisiones funcionales: APROBADAS. Implementación: PENDIENTE. No se modificaron esquema, permisos ni producción al registrar estas decisiones.** La reserva del código es provisional hasta verificación contra BD real.
+
+## Avance real del incremento (14/12/2026)
+- Migración aditiva `0037_quality_chemical_catalog.sql` creada (pendiente de ejecutar y verificar en PostgreSQL 17).
+- API base de consulta y alta online en `backend/app/quality/chemical_catalog.py`, con verificación de `quality.capture` más concesión efectiva P1-32 por máquina, normalización de códigos e idempotencia de alta por código.
+- Router registrado en `backend/app/main.py`, y prueba básica `backend/tests/test_quality_chemical_catalog.py` añadida.
+- **Pendiente bloqueante**: publicar definición P1-32 validando manifest y checksum, integrar captura en `quality.capture_service`/panel por bobina, restringir alta al modo online, completar contrato de Calidad Offline y conectar reporte RPB-01 sin duplicar consumo de turno.
+- **Veredicto: PARTIAL / NO DEPLOY**. No se ha ejecutado migración ni validado CI o móvil; mantener producción sin cambios.
