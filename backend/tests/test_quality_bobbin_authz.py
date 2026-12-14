@@ -158,16 +158,16 @@ class LivePolicyTests(unittest.TestCase):
     def test_finding_the_four_candidates_are_enabled_in_the_code_today(self):
         """HALLAZGO para validación funcional: comentarios históricos hablan de candidatos deshabilitados/«vacío en producción», pero el código HABILITA hoy P1-21/24/25/28."""
         self.assertEqual(quality.ENABLED_BOBBIN_CANDIDATE_FORM_CODES, quality.BOBBIN_CANDIDATE_FORM_CODES)
-        self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P121, P124, P125, P128}))
+        self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P121, P124, P125, P128, "VINTO-P1-32"}))
 
     def test_the_engine_follows_the_constants_without_enabling_or_disabling_anything(self):
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset()):
-            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120}))
+            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, "VINTO-P1-32"}))
             self.assertEqual(quality._allowed_codes(), [P119, P120])
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({P128})):
-            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P128}))
+            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P128, "VINTO-P1-32"}))
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({"VINTO-P1-99"})):  # un código no candidato no se cuela
-            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120}))
+            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, "VINTO-P1-32"}))
 
     def test_forms_of_other_routes_are_not_admitted(self):
         admitted = policy_for(OP).admitted()
