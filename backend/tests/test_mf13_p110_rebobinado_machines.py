@@ -102,7 +102,7 @@ class DefinitionTests(unittest.TestCase):
         self.assertEqual(FORMS["VINTO-P1-07"]["machines"], ["BELOIT", "OVER", "COPASA"])
         self.assertEqual(FORMS["VINTO-P1-29"]["machines"], ["TUBETERA"])
         self.assertEqual(FORMS["VINTO-P1-30"]["machines"], ["PERICHUN"])
-        self.assertEqual(sum(len(f["fields"]) + sum(len(g["fields"]) for g in f["groups"]) for f in BUNDLE.forms), 568, "CV-P111-v3 cambia un campo neto; los 133 de RG-MP3-01 no cambian")
+        self.assertEqual(sum(len(f["fields"]) + sum(len(g["fields"]) for g in f["groups"]) for f in BUNDLE.forms), 574, "P1-32 agrega seis campos sin modificar P1-10 ni los 133 de RG-MP3-01")
 
     def test_only_rebobinado_machines_are_linked(self):
         sectors = {m["code"]: m["sector"] for m in BUNDLE.machines}
