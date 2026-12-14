@@ -1,0 +1,28 @@
+# VINTO · Cambio adicional aprobado — Químicos de Calidad (P1-32)
+Fecha: 2026-12-14 · Referencia funcional: Calidad > Ejecución > bobina > Controles e historial · Vinculación: RPB-01.
+
+## Decisiones aprobadas por el responsable
+**A — Correlativo:** asignar el siguiente libre. En el catálogo versionado inspeccionado, `VINTO-P1-31` está ocupado por «Consumo de químicos» de Producción y no existe `VINTO-P1-32`; reservar **VINTO-P1-32** como identificador propuesto, sujeto al preflight de unicidad en BD productiva antes de instalar.
+**B — Reutilización:** los químicos añadidos online quedan registrados en catálogo persistente para capturas futuras. En offline NO se autoriza crear nuevos químicos; al pulsar «Agregar nuevo químico» mostrar «Para agregar un nuevo químico, conéctate y utiliza el modo online». La captura offline sí debe poder seleccionar químicos ya publicados/preparados, sin alterar el catálogo.
+**C — Ubicación:** sector Calidad, opción «Ejecución»; botón «Registrar consumo de químicos» dentro de «Controles e historial» de cada bobina de MP1/MP3 que tenga el formulario publicado, con concesión individual efectiva emitida por ADM. Sin concesión no se muestra ni se admite el POST.
+
+## Contrato funcional del formulario
+- Nombre: **Consumo de químicos para Calidad**; código propuesto `VINTO-P1-32`; area `quality`; aplicado a la bobina identificada por UUID y su máquina/OT histórica, sin recuperar una OT activa distinta.
+- Tabla editable por renglón: **Código**, **Químico / insumo**, **Caudal (ml/min)**, **Consumo Turno (kg)**.
+- Selección mediante catálogo reutilizable en línea. El servidor asigna código/ID del químico al crearlo; código normalizado único en alcance de organización, evitando duplicados aun bajo concurrencia. No sobrescribir capturas históricas al renombrar/inactivar un químico. Conservar snapshot de código y descripción en cada captura.
+- El selector muestra solo insumos activos; los históricos siguen siendo legibles. Validar decimales como valores no negativos con precisión explícita; rechazar cantidades vacías en filas usadas. No inferir factor ml→kg sin densidad confirmada.
+- Botón «Agregar nuevo químico» permite crear online sin abandonar la captura y añade el insumo al selector, con validación de duplicados y permisos administrativos pertinentes. **No** permitir creación por la API offline ni por sincronizaciones diferidas.
+- Offline: la misma tabla usa referencias firmadas ya preparadas; botón de alta visible pero no ejecuta una mutación, devuelve el mensaje aprobado. Cola cifrada, identidad del autor, idempotencia y autorización del formulario se verifican al sincronizar.
+- Una captura de consumo **no decide liberación/rechazo** y no cambia datos F3 ni permisos de producción.
+
+## Integración técnica y compuertas
+1. Validar el correlativo en `vinto_config.form` y versiones, las concesiones por máquina y la semántica `quality.bobbin.capture` actual. Reutilizar la ruta autenticada `/api/quality/bobbins/{bobbin_id}/captures` solo si su contrato puede soportar filas repetibles; la implementación actual de `_prepare_values` rechaza grupos y el allowlist excluye P1-32, por lo que deben ampliarse **deliberadamente** ambos con pruebas. No publicar un formulario que el receptor rechaza.
+2. Catálogo químico nuevo aditivo, con índice de unicidad normalizada, permisos y transacción atómica; migración posterior a `0036` que no altere tablas existentes. Preflight en PostgreSQL 17 y segunda ejecución segura del instalador según convenciones del repo. Actualizar `seed_data/manifest.json`, checksums y conteos si la incorporación del formulario pasa por el bundle: el cargador rechaza archivos ajenos o hashes obsoletos.
+3. Exponer la oferta solo cuando `area=quality`, máquina asociada y grant efectivo; añadir botón en `quality-bobbin-inbox.tsx` y pantalla de captura/historial. Mostrar estado online/offline de forma consistente.
+4. Agregar P1-32 al contrato de autoridad de Calidad Offline, preparación de referencias, editor y receptor; **no** incluir permisos de creación de químicos en el sobre firmado ni aceptar catálogo client-side como fuente de verdad.
+5. Reporte RPB-01: preservar lectura histórica P1-31 como anexo *diario* sin convertirla a consumos por turno. A partir de P1-32, incluir consumos por fecha/máquina/turno según el contexto de la bobina, **sin multiplicar** el mismo consumo si hay varias bobinas en ese turno. Definir/validar si la captura registra consumo del turno completo o consumo asociado individualmente a esa bobina antes de sumar en PDF; no deducirlo del mero lugar visual del botón.
+6. Pruebas: concesión ADM y acceso denegado, MP1/MP3, bobina histórica, alta reusable online, duplicado concurrente, offline sin alta (incluido intento malicioso POST), selección desde paquete firmado, capturas y reintentos idempotentes, aislamiento OT/autor, valores decimales, informe PDF y compatibilidad de migraciones.
+7. Mantener todo el desarrollo del formulario como **un único incremento y expediente**; no desplegar hasta CI completo PASS, preflight y aprobación de artefacto. VPS/Claude Code según metodología existente.
+
+## Estado
+**Decisiones funcionales: APROBADAS. Implementación: PENDIENTE. No se modificaron esquema, permisos ni producción al registrar estas decisiones.** La reserva del código es provisional hasta verificación contra BD real.
