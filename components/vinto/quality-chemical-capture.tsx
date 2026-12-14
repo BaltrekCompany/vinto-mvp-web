@@ -52,8 +52,7 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
 
     useEffect(() => {
         let cancelled = false;
-        if (!online) { setLoaded(false); setNotice("Sin conexión: la preparación firmada de P1-32 para captura offline todavía no está habilitada."); return; }
-        setLoaded(false);
+        if (!online) return;
         const signal = AbortSignal.timeout(10000);
         void requestJson(`/api/quality/chemicals?machine_code=${encodeURIComponent(machineCode)}`, { signal }, parseCatalog)
             .then(result => {
