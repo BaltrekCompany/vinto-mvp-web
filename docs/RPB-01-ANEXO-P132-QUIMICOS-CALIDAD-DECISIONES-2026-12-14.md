@@ -33,3 +33,11 @@ Fecha: 2026-12-14 · Referencia funcional: Calidad > Ejecución > bobina > Contr
 - Router registrado en `backend/app/main.py`, y prueba básica `backend/tests/test_quality_chemical_catalog.py` añadida.
 - **Pendiente bloqueante**: publicar definición P1-32 validando manifest y checksum, integrar captura en `quality.capture_service`/panel por bobina, restringir alta al modo online, completar contrato de Calidad Offline y conectar reporte RPB-01 sin duplicar consumo de turno.
 - **Veredicto: PARTIAL / NO DEPLOY**. No se ha ejecutado migración ni validado CI o móvil; mantener producción sin cambios.
+
+## Continuidad GitHub — 14/12/2026 (correccion CI previa a P1-32 integral)
+- Se diagnostico el fallo comun de las regresiones PG17: inventarios estaticos seguian tratando `0036` como ultima migracion despues de anadir `0037`. El ensayo de migraciones si aplico `0037` en la base efimera; el fallo era una asercion desactualizada.
+- Correccion en `backend/tests/test_sector_scope.py`: pin explicito del nombre y SHA256 existente de `0037_quality_chemical_catalog.sql`, conservando intactos los anteriores.
+- Correccion en `.github/workflows/foff03-pg17-receiver.yml`: ventana relativa de migraciones ajustada para inspeccionar el mismo bloque historico con `0037` presente.
+- Commits: `669e919ed3193886bcdac4e1b4b38525c905459b` y `c4c1ddb77aa53ea7b1fd780e4085d2ddfb31ac07`.
+- Ningun cambio de VPS, datos reales ni publicacion del formulario. CI del ultimo commit pendiente de resultado: no declarar PASS hasta verificar todos los checks del HEAD.
+- BLOQUEANTES FUNCIONALES sin modificar: resolver campo codigo de quimico (generacion servidor vs entrada manual), definir alcance de consumo por bobina frente a turno para RPB-01, publicar P1-32 con manifest y hashes, receptor de filas repetibles y snapshots de catalogo, gates efectivos ADM, interfaz/historial, preparacion offline y pruebas de idempotencia.
