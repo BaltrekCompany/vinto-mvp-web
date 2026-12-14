@@ -76,10 +76,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
-          cache: npm
-      - name: Install locked frontend dependencies
-        run: npm ci
+      - name: Install pinned pnpm and dependencies
+        run: |
+          npm install -g pnpm@11.25.0
+          pnpm install --frozen-lockfile
       - name: Verify P1-32 guards
         run: node --test scripts/p132-quality-chemicals-ui.test.mjs
       - name: TypeScript check
-        run: npx tsc --noEmit
+        run: pnpm exec tsc --noEmit
