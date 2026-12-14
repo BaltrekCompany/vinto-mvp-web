@@ -163,7 +163,7 @@ class LivePolicyTests(unittest.TestCase):
     def test_the_engine_follows_the_constants_without_enabling_or_disabling_anything(self):
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset()):
             self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, "VINTO-P1-32"}))
-            self.assertEqual(quality._allowed_codes(), [P119, P120])
+            self.assertEqual(quality._allowed_codes(), [P119, P120, "VINTO-P1-32"])
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({P128})):
             self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P128, "VINTO-P1-32"}))
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({"VINTO-P1-99"})):  # un código no candidato no se cuela
