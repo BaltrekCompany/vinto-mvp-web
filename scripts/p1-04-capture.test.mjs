@@ -175,7 +175,7 @@ test("alcance actualizado: P1-04 sigue publicado y RG01 es exclusivo de MP3; sin
   assert.match(capture, /mp3_inspection_policy\.RG_MP3_FORM_CODE/, "RG01 se incorpora explícitamente");
   assert.match(sectors, /^DEFAULT_OPERATIONAL_SECTORS = \(SECTOR_BOBINAS, SECTOR_REBOBINADO, SECTOR_CONVERSION\)$/m);
   assert.ok(manifest.scope.forms.includes("VINTO-P1-04"), "P1-04 permanece en bundle oficial");
-  assert.equal(manifest.scope.forms.length, 26);
+  assert.equal(manifest.scope.forms.length, 27);
   assert.deepEqual(JSON.parse(read("backend/seed_data/forms/VINTO-MP3-01.json")).machines, ["MP3"]);
   assert.equal(JSON.parse(read("backend/seed_data/forms/VINTO-P1-04.json")).version_number, 2);
   for (const file of ["lib/vinto/p1-04.ts", "lib/vinto/p1-04-api.ts", "lib/vinto/bobinas-candidates.ts"]) assert.equal(/localStorage|sessionStorage|vinto-p1-records/.test(read(file).split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")), false, file);
