@@ -154,7 +154,7 @@ class QualityEligibilityTests(EligibilityCase):
         body = (await call("GET", "/api/quality/bobbin-forms", cookie=cookie)).json()
         self.assertTrue(flags(body))
         central = flags(body, "bobbin_forms")
-        self.assertEqual({k[2] for k in central}, {"VINTO-P1-19", "VINTO-P1-20"})
+        self.assertEqual({k[2] for k in central}, {"VINTO-P1-19", "VINTO-P1-20", "VINTO-P1-32"})
         self.assertFalse(any(flags(body).values()) or any(central.values()))
         self.grant(user_id, "MP1", "VINTO-P1-19")
         body = (await call("GET", "/api/quality/bobbin-forms", cookie=cookie)).json()
