@@ -154,7 +154,7 @@ class P132ChemicalCaptureTests(GateCase):
     """Real P1-32 + catalogue, disposable PostgreSQL 17 and ASGI HTTP."""
 
     async def test_administrator_grant_required_catalog_snapshot_and_replay(self):
-        from test_assignments_api import call as request
+        request = call
 
         bobbin = await self.bobbin("MP1")
         bid = bobbin["id"]
