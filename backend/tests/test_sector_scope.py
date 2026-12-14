@@ -202,7 +202,9 @@ class StaticScopeTests(unittest.TestCase):
                          ("0035_rebobinado_p110_review.sql",
                           "458220dd84b49b4cdbe89b3bedf7374ec3e39979f241aac7b7bc7413d7c31d22"),
                          ("0036_offline_bobinas_review.sql",
-                          "e453b7652dcc93aeff80c7ac1bc7127bbab8f171c55e6e0912b6e92e83c4c06d")]
+                          "e453b7652dcc93aeff80c7ac1bc7127bbab8f171c55e6e0912b6e92e83c4c06d"),
+                         ("0037_quality_chemical_catalog.sql",
+                          "b4486d9cd0d0886814d5e76711aec23ea3db29b3847f51e00d2836f8c7c3f9af")]
         self.assertEqual([(m.filename, m.checksum) for m in read_migrations()], expected)
         self.assertEqual(sorted(p.name for p in MIGRATIONS.glob("*.sql")), [name for name, _ in expected])
 
