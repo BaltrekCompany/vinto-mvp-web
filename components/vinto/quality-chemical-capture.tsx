@@ -34,6 +34,9 @@ const parseSubmission = (v: unknown): { id: string; bobbinId: string } | null =>
         ? { id: c.id, bobbinId: c.bobbin.id } : null;
 };
 const emptyRow = (): Row => ({ key: crypto.randomUUID(), chemicalId: "", flow: "", usage: "" });
+const submitChemicalCapture = (bobbinId: string, payload: Payload) => requestJson(
+    `/api/quality/bobbins/${encodeURIComponent(bobbinId)}/captures`,
+    { method: "POST", body: payload, signal: AbortSignal.timeout(20000) }, parseSubmission);
 
 export function QualityChemicalCapture({ item, online, back, onSubmitted, onSessionLost, pending, setPending }: Props) {
     const [catalog, setCatalog] = useState<Chemical[]>([]);
@@ -95,16 +98,15 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
     }
 
     async function send() {
+        const live = beginSessionOperation();
         if (sending.current || !online) return setNotice("Este formulario requiere conexión y autorización vigente. La captura offline P1-32 aún no está habilitada.");
         const current = pending ?? (() => { const p = payload(); return p ? { bobbinId, payload: p } : null; })();
         if (!current) return setNotice("Completa todas las filas: selecciona químicos distintos y escribe números no negativos con máximo tres decimales.");
         if (current.bobbinId !== bobbinId) return setNotice("El envío pendiente pertenece a otra bobina y no puede redirigirse.");
-        const live = beginSessionOperation();
         if (!pending) setPending(current);
         sending.current = true; setBusy(true); setNotice("");
         try {
-            const result = await requestJson(`/api/quality/bobbins/${encodeURIComponent(current.bobbinId)}/captures`,
-                { method: "POST", body: current.payload, signal: AbortSignal.timeout(20000) }, parseSubmission);
+            const result = await submitChemicalCapture(current.bobbinId, current.payload);
             if (!live()) return;
             if (result.ok && result.data.id === current.payload.capture_id && result.data.bobbinId === current.bobbinId) {
                 setPending(null); onSubmitted(); return;
