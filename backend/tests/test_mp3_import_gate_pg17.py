@@ -14,7 +14,7 @@ CURRENT_BUNDLE = load_bundle()
 BUNDLE = dataclasses.replace(
     CURRENT_BUNDLE,
     forms=tuple(f for f in CURRENT_BUNDLE.forms if f["code"] != "VINTO-P1-32"),
-    source_checksum="5" * 64,
+    source_checksum="4" * 64,
 )
 
 
