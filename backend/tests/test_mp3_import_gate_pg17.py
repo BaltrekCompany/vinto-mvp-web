@@ -9,7 +9,13 @@ from app.seed.bundle import load_bundle
 from mp3_rg01_import_gate import ImportGateError, check_bundle, validate_plan, inspect, EXPECTED, FORM_CODE
 from migrate import apply as apply_migrations, read_migrations
 
-BUNDLE = load_bundle()
+# Keep RG01's original 25-to-26-form fixture isolated from later P1-32.
+CURRENT_BUNDLE = load_bundle()
+BUNDLE = dataclasses.replace(
+    CURRENT_BUNDLE,
+    forms=tuple(f for f in CURRENT_BUNDLE.forms if f["code"] != "VINTO-P1-32"),
+    source_checksum="5" * 64,
+)
 
 
 class ImportGateStaticTests(unittest.TestCase):
