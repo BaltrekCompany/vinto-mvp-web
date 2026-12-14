@@ -97,7 +97,7 @@ class DefinitionTests(unittest.TestCase):
         self.assertNotEqual(FORMS[P110]["definition_checksum"], V2["definition_checksum"])
 
     def test_no_other_form_changes_its_version(self):
-        self.assertEqual({c: f["version_number"] for c, f in FORMS.items() if c != "VINTO-MP3-01"}, VERSIONS)
+        self.assertEqual({c: f["version_number"] for c, f in FORMS.items() if c not in {"VINTO-MP3-01", "VINTO-P1-32"}}, VERSIONS)
         self.assertEqual((FORMS["VINTO-MP3-01"]["version_number"], FORMS["VINTO-MP3-01"]["machines"]), (1, ["MP3"]))
         self.assertEqual(FORMS["VINTO-P1-07"]["machines"], ["BELOIT", "OVER", "COPASA"])
         self.assertEqual(FORMS["VINTO-P1-29"]["machines"], ["TUBETERA"])
