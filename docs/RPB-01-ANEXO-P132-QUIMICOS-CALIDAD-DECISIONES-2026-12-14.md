@@ -41,3 +41,22 @@ Fecha: 2026-12-14 · Referencia funcional: Calidad > Ejecución > bobina > Contr
 - Commits: `669e919ed3193886bcdac4e1b4b38525c905459b` y `c4c1ddb77aa53ea7b1fd780e4085d2ddfb31ac07`.
 - Ningun cambio de VPS, datos reales ni publicacion del formulario. CI del ultimo commit pendiente de resultado: no declarar PASS hasta verificar todos los checks del HEAD.
 - BLOQUEANTES FUNCIONALES sin modificar: resolver campo codigo de quimico (generacion servidor vs entrada manual), definir alcance de consumo por bobina frente a turno para RPB-01, publicar P1-32 con manifest y hashes, receptor de filas repetibles y snapshots de catalogo, gates efectivos ADM, interfaz/historial, preparacion offline y pruebas de idempotencia.
+
+## Implementación online y compuertas — 14/12/2026
+
+**Avance en el PR #288 (sin desplegar):**
+- Alta de químicos online: el cliente entrega únicamente nombre y máquina; el backend asigna código estable Q- derivado del nombre normalizado, exige concesión efectiva `VINTO-P1-32` y serializa las altas concurrentes. No se permite `code` suministrado por el cliente.
+- Definición oficial `backend/seed_data/forms/VINTO-P1-32.json` publicada EN EL BUNDLE del código, no en la base productiva. MP1/MP3; grupo repetible `quimicos`, 1 a 20 filas. `backend/seed_data/manifest.json` actualizado con huellas y conteos. Migración aditiva 0037 inalterada.
+- Captura por bobina: política positiva extendida exclusivamente a P1-32, validación del UUID de químico, snapshots exactos de código/nombre, decimales no negativos con 3 cifras máximas, rechazo de duplicados, inserción transaccional de filas y reintento idempotente por `capture_id`. Origen de OT, máquina y turno es la captura histórica de la bobina; ninguna mutación de liberación.
+- Seguridad: el router fuerza autorización `enforce` del motor MF-13 para P1-32, aunque el modo legado esté en `off`; disponibilidad de la pantalla depende del grant efectivo retornado por backend y permiso de Calidad. El permiso ADM no se concede automáticamente en GitHub.
+- Interfaz online `components/vinto/quality-chemical-capture.tsx` montada en `app/page.tsx` y ofertada en el desplegable de bobina elegible. Historial con visor estricto y valores persistidos, sin conversión ml/min a kg ni sumas entre bobinas.
+- Pruebas incorporadas: normalización de catálogo, integridad del bundle y decimales, pruebas PostgreSQL 17 de concesiones y reintentos, guardas de interfaz, tipado TS. Workflow dedicado `.github/workflows/p132-quality-chemicals.yml`.
+- Correcciones adicionales de CI: test de checksum del bundle renovado, identidad de migraciones FOFF-03 independiente de los archivos posteriores y ajustes de lint React.
+
+**Bloqueantes para publicar:**
+1. **CI PASS sobre SHA definitivo**: aún sin verificación completa en el último commit. Corregir los fallos que aparezcan; no usar los checks de commits anteriores como aprobación.
+2. **Offline de P1-32 no implementado**: pantalla deja explícitamente bloqueada la captura sin red. Hace falta paquete firmado de permisos/referencias químicas, editor cifrado y cola/sincronización aislada por OT, usuario y bobina, sin alta offline.
+3. **RPB-01 no incorpora P1-32 todavía**: confirmar semántica del consumo de turno asociado a varias bobinas antes de contabilizar, evitando multiplicación. La visualización histórica sí existe.
+4. Preflight del correlativo `VINTO-P1-32` en la BD productiva, concesiones ADM y migración 0037; el despliegue real sigue siendo responsabilidad de Claude Code en VPS mediante artefacto por SHA exacto.
+
+**Estado: PARTIAL / NO DEPLOY / PR EN BORRADOR.** Estos commits no modificaron VPS, datos productivos ni formularios realmente publicados en producción.
