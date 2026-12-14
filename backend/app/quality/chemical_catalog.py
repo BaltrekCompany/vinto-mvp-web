@@ -2,6 +2,7 @@
 
 Both reads and inserts require the current effective P1-32 form grant.
 """
+import hashlib
 import re
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -24,6 +25,11 @@ def normalized_code(value: str) -> str:
         raise ValueError("Codigo de insumo invalido")
     return result
 
+def generated_code(name: str) -> str:
+    """Stable server-generated code: equivalent names cannot create duplicate chemicals."""
+    canonical = normalized_name(name).casefold()
+    return "Q-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:40].upper()
+
 def normalized_name(value: str) -> str:
     result = " ".join(value.split())
     if not 2 <= len(result) <= 180:
@@ -33,14 +39,13 @@ def normalized_name(value: str) -> str:
 class ChemicalCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     machine_code: str = Field(min_length=1, max_length=48)
-    code: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=2, max_length=200)
 
-def _grant(connection, user, machine_code):
+def _grant(connection, user, machine_code, *, lock=False):
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,48}", machine_code):
         raise HTTPException(422, "Maquina invalida")
     decision = authorize(connection, user, Operation.QUALITY_BOBBIN_CAPTURE,
-                         machine_code, FORM_CODE, lock=False)
+                         machine_code, FORM_CODE, lock=lock)
     if not decision.allowed or decision.grant_id is None:
         raise HTTPException(403, "Formulario de quimicos no autorizado")
 
@@ -63,19 +68,19 @@ def create_chemical(body: ChemicalCreate, response: Response,
                     connection=Depends(get_connection)):
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        code = normalized_code(body.code)
         name = normalized_name(body.name)
+        code = generated_code(name)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     with connection.transaction():
-        _grant(connection, user, body.machine_code)
+        _grant(connection, user, body.machine_code, lock=True)
         capture_service._lock(connection, "vinto-quality-chemical:" + code)
         prior = connection.execute(
             "SELECT id,code,name FROM vinto_master.quality_chemical WHERE code=%s",
             (code,)).fetchone()
         if prior:
-            if prior[2] != name:
-                raise HTTPException(409, "El codigo ya pertenece a otro quimico")
+            if normalized_name(prior[2]).casefold() != name.casefold():
+                raise HTTPException(409, "Colision de codigo; revisar catalogo")
             response.status_code = 200
             return {"id": str(prior[0]), "code": prior[1], "name": prior[2], "already_exists": True}
         chem_id = uuid.uuid4()
