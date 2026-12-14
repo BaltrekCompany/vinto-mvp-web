@@ -30,6 +30,51 @@ class ChemicalCatalogueTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ChemicalCreate(machine_code="MP1", name="Adhesivo A", code="MANUAL")
 
+
+    def test_p132_repeated_rows_validate_catalog_and_numbers(self):
+        from decimal import Decimal
+        from uuid import uuid4
+        from app.quality.capture_service import _validate_p132
+        from app.capture_errors import CaptureValidationError
+
+        class Catalog:
+            def __init__(self):
+                self.lookup = {}
+            def execute(self, query, params):
+                class Result:
+                    def __init__(self, found):
+                        self.found = found
+                    def fetchone(self):
+                        return self.found
+                return Result(self.lookup.get(params[0]))
+        catalog = Catalog()
+        item = uuid4()
+        catalog.lookup[item] = ("Q-001", "Adhesivo A")
+        row = {"quimico_id": str(item), "codigo_de_insumo": "Q-001", "insumo_quimico": "Adhesivo A",
+               "caudal_ml_min": Decimal("1.250"), "consumo_turno_kg": Decimal("0.500")}
+        _validate_p132(catalog, {"_groups": {"quimicos": [row]}})
+        for changed in ({"caudal_ml_min": Decimal("-0.1")}, {"consumo_turno_kg": Decimal("0.0001")},
+                        {"codigo_de_insumo": "ALTERADO"}, {"insumo_quimico": "Falso"}):
+            with self.subTest(changed=changed), self.assertRaises(CaptureValidationError):
+                _validate_p132(catalog, {"_groups": {"quimicos": [{**row, **changed}]}})
+        with self.assertRaises(CaptureValidationError):
+            _validate_p132(catalog, {"_groups": {"quimicos": [row, row]}})
+        with self.assertRaises(CaptureValidationError):
+            _validate_p132(catalog, {"_groups": {"quimicos": []}})
+
+    def test_p132_reference_definition_and_manifest(self):
+        from app.seed.bundle import compute_definition_checksum
+        import json
+        from pathlib import Path
+        directory = Path(__file__).resolve().parents[1] / "seed_data"
+        form = json.loads((directory / "forms/VINTO-P1-32.json").read_text())
+        manifest = json.loads((directory / "manifest.json").read_text())
+        self.assertEqual(form["definition_checksum"], compute_definition_checksum(form))
+        self.assertEqual((form["area"], form["machines"], form["groups"][0]["min_rows"]),
+                         ("quality", ["MP1", "MP3"], 1))
+        self.assertIn(form["code"], manifest["scope"]["forms"])
+        self.assertEqual(form["groups"][0]["code"], "quimicos")
+
     def test_separate_from_production_form(self):
         self.assertEqual(FORM_CODE, "VINTO-P1-32")
 
