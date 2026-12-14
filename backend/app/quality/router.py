@@ -68,7 +68,7 @@ def submit_quality_capture(bobbin_id: str, body: QualityCaptureIn, response: Res
         "SELECT 1 FROM vinto_txn.bobbin WHERE id=%s AND rewind_mother_capture_id IS NOT NULL",
         (identity,),
     ).fetchone() is not None
-    gate = gate_for(user, "enforce" if mother else settings.authz_quality_bobbin_captures_mode,
+    gate = gate_for(user, "enforce" if (mother or body.form_code == capture_service.P132_FORM) else settings.authz_quality_bobbin_captures_mode,
                     request_id, Operation.QUALITY_BOBBIN_CAPTURE)
     result = capture_service.submit_quality_capture(
         connection, actor_id=user.user_id, bobbin_id=bobbin_id, capture_id=body.capture_id, form_code=body.form_code,
