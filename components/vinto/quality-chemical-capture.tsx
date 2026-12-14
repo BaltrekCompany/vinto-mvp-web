@@ -44,6 +44,8 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
     const sending = useRef(false);
+    const sessionLostRef = useRef(onSessionLost);
+    sessionLostRef.current = onSessionLost;
     const machineCode = item.bobbin.machine.code;
     const bobbinId = item.bobbin.id;
     const locked = busy || pending !== null;
@@ -57,11 +59,11 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
             .then(result => {
                 if (cancelled) return;
                 if (result.ok) { setCatalog(result.data); setLoaded(true); setNotice(""); }
-                else if (result.status === 401) onSessionLost();
+                else if (result.status === 401) sessionLostRef.current();
                 else setNotice("No se pudo consultar el catálogo autorizado de químicos.");
             }).catch(() => { if (!cancelled) setNotice("No se pudo consultar el catálogo de químicos."); });
         return () => { cancelled = true; };
-    }, [machineCode, online, onSessionLost]);
+    }, [machineCode, online]);
 
     const update = (key: string, field: keyof Row, value: string) => setRows(before => before.map(r => r.key === key ? { ...r, [field]: value } : r));
     async function addChemical() {
