@@ -45,7 +45,7 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
     const [busy, setBusy] = useState(false);
     const sending = useRef(false);
     const sessionLostRef = useRef(onSessionLost);
-    sessionLostRef.current = onSessionLost;
+    useEffect(() => { sessionLostRef.current = onSessionLost; }, [onSessionLost]);
     const machineCode = item.bobbin.machine.code;
     const bobbinId = item.bobbin.id;
     const locked = busy || pending !== null;
