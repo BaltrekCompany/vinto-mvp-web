@@ -342,7 +342,7 @@ export default function Home() {
         return <QualityPhysicalCapture item={selectedPhysicalBobbin} online={online} attempt={physicalAttempt} setAttempt={setPhysicalAttempt} back={() => setSelectedPhysicalBobbin(null)} onSubmitted={() => { setSelectedPhysicalBobbin(null); qualityInbox.refresh(); }} onSessionLost={sessionLost}/>;
     if (selectedChemicalBobbin && canReadQualityInbox)
         return <QualityChemicalCapture item={selectedChemicalBobbin}
-            online={online} pending={chemicalPending} setPending={setChemicalPending} back={() => setSelectedChemicalBobbin(null)}
+            online={online} pending={chemicalPending} setPending={setChemicalPending} back={() => { if (chemicalPending) return void toast.error("El envío sigue pendiente: reintenta o verifica su estado antes de cambiar de bobina."); setSelectedChemicalBobbin(null); }}
             onSubmitted={() => { setSelectedChemicalBobbin(null); qualityInbox.refresh(); }} onSessionLost={sessionLost}/>;
     // Calidad · historial de controles de la Bobina (solo lectura): no usa el formulario editable ni toca el intento pendiente de humedad.
     if (qualityHistory && canReadQualityInbox)
