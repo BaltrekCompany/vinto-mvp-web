@@ -19,6 +19,8 @@ type Props = {
     onRegisterHumidity: (item: QualityBobbinInboxItem) => void;
     onRegisterProperties: (item: QualityBobbinInboxItem) => void;
     onViewHistory: (item: QualityBobbinInboxItem) => void;
+    chemicalOffers?: (machineCode: string) => boolean;
+    onRegisterChemicals?: (item: QualityBobbinInboxItem) => void;
     candidateOffers?: (machineCode: string) => QualityBobbinScreen[];
     onRegisterCandidate?: (screen: QualityBobbinScreen, item: QualityBobbinInboxItem) => void;
     actionOffers?: (machineCode: string) => { humidity: boolean; physical: boolean };
@@ -65,7 +67,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     </div>;
 }
 
-export function QualityBobbinInbox({ resource, refresh, onRegisterHumidity, onRegisterProperties, onViewHistory, candidateOffers, onRegisterCandidate, actionOffers, showAllMothers = false, onToggleAllMothers }: Props) {
+export function QualityBobbinInbox({ resource, refresh, onRegisterHumidity, onRegisterProperties, onViewHistory, candidateOffers, onRegisterCandidate, actionOffers, chemicalOffers, onRegisterChemicals, showAllMothers = false, onToggleAllMothers }: Props) {
     if (resource.status !== "ready") return <CentralStatus state={resource} onRetry={refresh} title="No se pudo cargar el inbox de Calidad"/>;
     const items = groupQualityBobbinFamilies(resource.data);
     if (!items) return <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm">Las crías recibidas no pertenecen a una misma ficha de madre coherente. <Button size="sm" variant="outline" onClick={refresh}>Actualizar</Button></p>;
@@ -142,6 +144,7 @@ export function QualityBobbinInbox({ resource, refresh, onRegisterHumidity, onRe
                                 {(actionOffers?.(i.bobbin.machine.code).physical ?? true) && <Button size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal text-left" aria-label={`Registrar propiedades físicas de la bobina ${i.bobbin.code} (${i.bobbin.machine.code} · ${i.production.work_order.number})`} onClick={() => onRegisterProperties(i)}>Registrar propiedades</Button>}
                                 {(candidateOffers?.(i.bobbin.machine.code) ?? []).map(screen => <Button key={screen} size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal border-amber-300 text-amber-950" data-form={QUALITY_BOBBIN_CANDIDATES[screen].code}
                                     aria-label={`${QUALITY_BOBBIN_CANDIDATES[screen].actionLabel ?? `Registrar ${QUALITY_BOBBIN_CANDIDATES[screen].title} (candidato)`} de la bobina ${i.bobbin.code} (${i.bobbin.machine.code} · ${i.production.work_order.number})`} onClick={() => onRegisterCandidate?.(screen, i)}>{QUALITY_BOBBIN_CANDIDATES[screen].actionLabel ?? `${QUALITY_BOBBIN_CANDIDATES[screen].title} (candidato)`}</Button>)}
+                                {chemicalOffers?.(i.bobbin.machine.code) && <Button size="sm" variant="outline" data-form="VINTO-P1-32" onClick={() => onRegisterChemicals?.(i)}>Registrar consumo de químicos</Button>}
                                 <Button size="sm" variant="outline" aria-label={`Ver controles de la bobina ${i.bobbin.code} (${i.bobbin.machine.code} · ${i.production.work_order.number})`} onClick={() => onViewHistory(i)}>Ver controles</Button>
                             </div>
                         </details>}
