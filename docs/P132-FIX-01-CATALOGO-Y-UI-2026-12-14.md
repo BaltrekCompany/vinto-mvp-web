@@ -39,3 +39,16 @@ El usuario aprueba **mostrar los 51 materiales de clase `QUIMICOS` del catálogo
 - **CI y migración**: comprobar el SHA nuevo, pruebas PG17 de 51 registros y alta, conflicto 409 y permisos, y checksum de 0038. Antes de desplegar, Claude Code debe revisar en producción existencia de códigos homónimos, unidades, estado, permisos y health. Abortará ante divergencias; no forzar `0038` ni ejecutar INSERT manual si los datos difieren.
 
 **Estado:** corrección de código aún en CI, producción sin cambios.
+
+## Decisión funcional del cliente — 15/12/2026: receta completa y consumo en UM
+
+- Catálogo **estático** del maestro general, sin alta manual de artículos desde P1-32. Expertus queda como futura fuente, sin integración en este incremento.
+- Resolver el producto por la bobina/F3/OT histórica y mostrar **todos** sus materiales de MFRutaMaterialOP, incluidos químicos, fieltros, telas, celulosa y empaques; nunca mostrar los 51 químicos indiscriminadamente.
+- Captura visual con solo **Código, Insumo, Caudal (ml/min), UM, Consumo turno UM**. Código, descripción y UM salen del maestro. No mostrar cantidad de receta ni MaterialUso.
+- Filas vacías no se envían; para una fila registrada es obligatorio consumo turno UM y el caudal es opcional. Máximo 40 registros en formulario versión 2. La unidad se valida contra el maestro y no se convierte.
+- La migración nueva `0039_p132_recipe_units_v2.sql` conserva P1-32 versión 1 inmutable y define versión 2 con `unidad_medida`, `consumo_turno_um` y `caudal_ml_min` opcional. **No modificar la definición ni checksum de v1.**
+- El reporte RPB-01 agrupa consumos P1-32 por turno, producto, código de material y UM, mostrando **Cantidad total UM** en el apartado de insumos. **Peso total** de producción de bobinas permanece en kg por ser peso físico, no consumo de insumos.
+- P1-31 sigue siendo un anexo de consumo diario por máquina; no imputar ficticiamente su consumo a producto o turno. P1-04 mantiene los subtotales de fibra en kg.
+- Pendiente imprescindible antes de desplegar: validar el límite de capturas por bobina y el significado real de "consumo turno" para evitar doble conteo entre varias bobinas de un mismo turno, ejecutar CI PG17, revisar migración 0039 en base con maestro y formulario v1, y validar historia v1/v2 y PDF con unidades diferentes.
+- CI PASS, DEPLOY PASS y QA PASS son compuertas distintas. El cambio **no está autorizado para despliegue** hasta CI y verificación técnica.
+
