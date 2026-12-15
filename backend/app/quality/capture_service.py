@@ -304,8 +304,20 @@ def _validate_p132(connection, clean):
             raise CaptureValidationError("No se permite repetir el mismo quimico")
         seen.add(chemical_id)
         chemical = connection.execute(
-            "SELECT code,name FROM vinto_master.quality_chemical WHERE id=%s AND active=true",
-            (chemical_id,),
+            """SELECT a.code, av.description
+               FROM vinto_master.article AS a
+               JOIN LATERAL (
+                   SELECT v.description, v.material_class_id
+                   FROM vinto_master.article_version v
+                   WHERE v.article_id=a.id ORDER BY v.version_number DESC LIMIT 1
+               ) AS av ON true
+               JOIN vinto_master.material_class cls ON cls.id=av.material_class_id
+               WHERE a.id=%s AND a.active=true AND a.is_material=true AND cls.code='QUIMICOS'
+               UNION ALL
+               SELECT q.code, q.name FROM vinto_master.quality_chemical q
+               WHERE q.id=%s AND q.active=true
+                 AND NOT EXISTS (SELECT 1 FROM vinto_master.article a WHERE a.code=q.code)""",
+            (chemical_id, chemical_id),
         ).fetchone()
         if chemical is None or row.get("codigo_de_insumo") != chemical[0] or row.get("insumo_quimico") != chemical[1]:
             raise CaptureValidationError("Quimico no disponible o datos de catalogo desactualizados")
