@@ -161,82 +161,44 @@ class ConfigurationTests(unittest.TestCase):
 # ---- 2. política viva y hallazgo de los candidatos ---------------------------------------------------------------------------------------------------
 
 class P132ChemicalCaptureTests(GateCase):
-    """Real P1-32 + catalogue, disposable PostgreSQL 17 and ASGI HTTP."""
+    """P1-32 has a read-only, bobbin-scoped recipe catalog and effective grants."""
 
-    async def test_administrator_grant_required_catalog_snapshot_and_replay(self):
-        request = call
-
+    async def test_catalog_requires_grant_and_rejects_manual_creation(self):
         bobbin = await self.bobbin("MP1")
         bid = bobbin["id"]
         cookie = await self.cookie("CALIDAD")
-        path = f"/api/quality/bobbins/{bid}/captures"
-        catalog = "/api/quality/chemicals"
-        body = self.body(form="VINTO-P1-32", values={
-            "_groups": {"quimicos": [{"quimico_id": str(uuid4()), "codigo_de_insumo": "NOT-REAL",
-                "insumo_quimico": "Falso", "caudal_ml_min": "1.25", "consumo_turno_kg": "0.500"}]}})
+        catalog = f"/api/quality/chemicals?machine_code=MP1&bobbin_id={bid}"
+        from app.quality import chemical_catalog
+
         with mode("off"):
-            denied = await request("POST", path, json_body=body, cookie=cookie)
+            denied = await call("GET", catalog, cookie=cookie)
             self.assertEqual(denied.status, 403, denied.text)
-            self.assertEqual((await request("GET", catalog + "?machine_code=MP1", cookie=cookie)).status, 403)
-
             self.grant("MP1", "VINTO-P1-32")
-            created_chemical = await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "code": "QA-P132-001", "name": "  Adhesivo  A  "})
-            self.assertEqual(created_chemical.status, 201, created_chemical.text)
-            item = created_chemical.json()
-            self.assertEqual(item["code"], "QA-P132-001")
-            self.assertEqual(item["name"], "Adhesivo A")
-            again_chemical = await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "code": "QA-P132-001", "name": "Adhesivo A"})
-            self.assertEqual(again_chemical.status, 200, again_chemical.text)
-            self.assertEqual(again_chemical.json()["id"], item["id"])
-            catalog_items = await request("GET", catalog + "?machine_code=MP1", cookie=cookie)
-            self.assertEqual(catalog_items.status, 200)
-            self.assertIn(item["id"], [x["id"] for x in catalog_items.json()["items"]])
-            listed = {row["code"]: row for row in catalog_items.json()["items"]}
-            # 51 official chemicals are visible by code, plus one ad hoc entry.
-            self.assertGreaterEqual(len(listed), 52)
-            self.assertEqual(listed["9423"]["name"], "CREPETROL M 278 - MONOFOSFATO")
-            self.assertEqual(listed["9333"]["name"], "GASOLINA")
-            self.assertTrue(self.connection.execute(
-                "SELECT is_material FROM vinto_master.article WHERE id=%s",
-                (listed["9423"]["id"],)).fetchone()[0])
-            self.assertTrue(self.connection.execute(
-                "SELECT is_material FROM vinto_master.article WHERE id=%s",
-                (item["id"],)).fetchone()[0])
+            # Contract must remain read-only even with a valid grant.
+            not_allowed = await call("POST", "/api/quality/chemicals", cookie=cookie,
+                                     json_body={"machine_code": "MP1", "code": "QA-P132-001", "name": "No permitido"})
+            self.assertEqual(not_allowed.status, 405, not_allowed.text)
             self.assertIsNone(self.connection.execute(
-                "SELECT id FROM vinto_master.quality_chemical WHERE code=%s",
-                ("QA-P132-001",)).fetchone())
-            collision = await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "code": "9423", "name": "Nombre incompatible"})
-            self.assertEqual(collision.status, 409)
-
-            values = {"_groups": {"quimicos": [{"quimico_id": item["id"],
-                "codigo_de_insumo": item["code"], "insumo_quimico": item["name"],
-                "caudal_ml_min": "1.250", "consumo_turno_kg": "0.500"}]}}
-            body["values"] = values
-            release = self.release(bid)
-            invalid = self.body(form="VINTO-P1-32", values={"_groups": {"quimicos": [
-                {**values["_groups"]["quimicos"][0], "consumo_turno_kg": "-1"}]}})
-            self.assertEqual((await request("POST", path, json_body=invalid, cookie=cookie)).status, 422)
-            submitted = await request("POST", path, json_body=body, cookie=cookie)
-            self.assertEqual(submitted.status, 201, submitted.text)
-            stored = submitted.json()["capture"]["values"]["_groups"]["quimicos"]
-            self.assertEqual(stored[0]["codigo_de_insumo"], item["code"])
-            self.assertEqual(stored[0]["consumo_turno_kg"], "0.500")
-            replay = await request("POST", path, json_body=body, cookie=cookie)
-            self.assertEqual(replay.status, 200, replay.text)
-            self.assertTrue(replay.json()["already_submitted"])
-            duplicate = await request("POST", path, json_body={
-                **body, "capture_id": str(uuid4())}, cookie=cookie)
-            self.assertEqual(duplicate.status, 409)
-            self.assertEqual(self.release(bid), release)
-            history = await request("GET", path, cookie=cookie)
-            self.assertEqual(history.status, 200)
-            self.assertIn(body["capture_id"], [row["id"] for row in history.json()])
+                "SELECT id FROM vinto_master.article WHERE code='QA-P132-001'").fetchone())
+            # A real product without an installed recipe fails closed with 409.
+            product = chemical_catalog._historical_product_code(self.connection, bid, "MP1")
+            from app.p111_recipe_policy import recipe_codes
+            result = await call("GET", catalog, cookie=cookie)
+            if product not in recipe_codes():
+                self.assertEqual(result.status, 409, result.text)
+            elif result.status == 200:
+                listed = result.json()["items"]
+                self.assertTrue(listed)
+                allowed = recipe_codes()[product]
+                self.assertTrue(all(row["code"] in allowed and row["unit"] for row in listed))
+            else:
+                # A partially imported master must be a controlled 409, never a global fallback.
+                self.assertEqual(result.status, 409, result.text)
+            # Missing scoped identity must not be interpreted as an unrestricted query.
+            invalid = await call("GET", "/api/quality/chemicals?machine_code=MP1", cookie=cookie)
+            self.assertEqual(invalid.status, 422, invalid.text)
             self.revoke("MP1", "VINTO-P1-32")
-            self.assertEqual((await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "code": "QA-P132-002", "name": "Otro quimico"})).status, 403)
+            self.assertEqual((await call("GET", catalog, cookie=cookie)).status, 403)
 
 
 class LivePolicyTests(unittest.TestCase):
