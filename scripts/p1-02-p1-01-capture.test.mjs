@@ -267,7 +267,8 @@ test("alcance actualizado: RG01 no altera los formularios MP1/MP3 y P1-07 madre 
   assert.deepEqual(rg.machines, ["MP3"], "nunca MP1");
   assert.equal(rg.fields.length, 133);
   const migrations = readdirSync(join(root, "backend/migrations")).filter((f) => f.endsWith(".sql"));
-  assert.equal(migrations.length, 38, "31 base + 0032-0036 Offline/RBE + 0037 catálogo P1-32 + 0038 maestro químico oficial");
+  assert.equal(migrations.length, 39, "31 base + 0032-0036 Offline/RBE + 0037 catálogo P1-32 + 0038 maestro químico + 0039 UM v2");
+  assert.ok(migrations.includes("0039_p132_recipe_units_v2.sql"), "P1-32 v2 incorpora UM sin alterar formularios históricos");
   assert.ok(migrations.includes("0036_offline_bobinas_review.sql"), "FOFF-07 adds the Bobinas immutable review receipt");
   assert.ok(migrations.includes("0035_rebobinado_p110_review.sql"), "FOFF-06 extends immutable P1-10 technical review via additive migration");
   assert.ok(migrations.includes("0034_offline_rebobinado_review.sql"), "FOFF-04 adds an isolated immutable review table");
