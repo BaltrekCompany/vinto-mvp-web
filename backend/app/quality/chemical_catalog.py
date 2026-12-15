@@ -1,8 +1,7 @@
-"""Reusable quality chemical catalogue for P1-32; no offline creation.
+"""Reusable quality chemical catalogue for P1-32; human-assigned material codes, no offline creation.
 
 Both reads and inserts require the current effective P1-32 form grant.
 """
-import hashlib
 import re
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -25,11 +24,6 @@ def normalized_code(value: str) -> str:
         raise ValueError("Codigo de insumo invalido")
     return result
 
-def generated_code(name: str) -> str:
-    """Stable server-generated code: equivalent names cannot create duplicate chemicals."""
-    canonical = normalized_name(name).casefold()
-    return "Q-" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:40].upper()
-
 def normalized_name(value: str) -> str:
     result = " ".join(value.split())
     if not 2 <= len(result) <= 180:
@@ -39,6 +33,7 @@ def normalized_name(value: str) -> str:
 class ChemicalCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     machine_code: str = Field(min_length=1, max_length=48)
+    code: str = Field(min_length=1, max_length=48)
     name: str = Field(min_length=2, max_length=200)
 
 def _grant(connection, user, machine_code, *, lock=False):
@@ -69,18 +64,18 @@ def create_chemical(body: ChemicalCreate, response: Response,
     response.headers["Cache-Control"] = "private, no-store"
     try:
         name = normalized_name(body.name)
-        code = generated_code(name)
+        code = normalized_code(body.code)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from None
     with connection.transaction():
         _grant(connection, user, body.machine_code, lock=True)
         capture_service._lock(connection, "vinto-quality-chemical:" + code)
         prior = connection.execute(
-            "SELECT id,code,name FROM vinto_master.quality_chemical WHERE code=%s",
+            "SELECT id,code,name,active FROM vinto_master.quality_chemical WHERE code=%s",
             (code,)).fetchone()
         if prior:
-            if normalized_name(prior[2]).casefold() != name.casefold():
-                raise HTTPException(409, "Colision de codigo; revisar catalogo")
+            if not prior[3] or normalized_name(prior[2]).casefold() != name.casefold():
+                raise HTTPException(409, "El codigo ya existe con otro nombre o esta inactivo")
             response.status_code = 200
             return {"id": str(prior[0]), "code": prior[1], "name": prior[2], "already_exists": True}
         chem_id = uuid.uuid4()
