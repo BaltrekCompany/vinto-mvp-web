@@ -290,7 +290,7 @@ def _calculate(form_code, manual_fields, calculated_fields, clean) -> dict:
     return out
 
 
-def _validate_p132(connection, clean, article_code):
+def _validate_p132(connection, clean, article_code, *, unit_aware=False):
     """Validate catalog IDs and snapshots, and forbid duplicate rows."""
     rows = clean.get(cs.GROUPS_KEY, {}).get(P132_GROUP, [])
     if not rows:
@@ -308,20 +308,32 @@ def _validate_p132(connection, clean, article_code):
             raise CaptureValidationError("No se permite repetir el mismo quimico")
         seen.add(chemical_id)
         material = connection.execute(
-            """SELECT a.code, latest.description FROM vinto_master.article a
+            """SELECT a.code, latest.description, u.code FROM vinto_master.article a
                JOIN LATERAL (
-                   SELECT v.description FROM vinto_master.article_version v
+                   SELECT v.description, v.unit_id FROM vinto_master.article_version v
                    WHERE v.article_id=a.id ORDER BY v.version_number DESC LIMIT 1
                ) latest ON true
+               JOIN vinto_master.unit u ON u.id=latest.unit_id
                WHERE a.id=%s AND a.active AND a.is_material""",
             (chemical_id,),
         ).fetchone()
         if material is None or material[0] not in allowed or row.get("codigo_de_insumo") != material[0] or row.get("insumo_quimico") != material[1]:
             raise CaptureValidationError("Material no incluido en la receta o datos del maestro desactualizados")
-        for key in ("caudal_ml_min", "consumo_turno_kg"):
-            value = row.get(key)
-            if value is None or value < 0 or value.as_tuple().exponent < -3:
-                raise CaptureValidationError(f"{key}: se requiere decimal no negativo con maximo tres decimales")
+        if unit_aware:
+            if row.get("unidad_medida") != material[2]:
+                raise CaptureValidationError("La UM del insumo no coincide con el maestro")
+            flow = row.get("caudal_ml_min")
+            if flow is not None and (flow < 0 or flow.as_tuple().exponent < -3):
+                raise CaptureValidationError("Caudal invalido")
+            quantity = row.get("consumo_turno_um")
+            if quantity is None or quantity < 0 or quantity.as_tuple().exponent < -3:
+                raise CaptureValidationError("Consumo turno UM invalido")
+        else:
+            for key in ("caudal_ml_min", "consumo_turno_kg"):
+                value = row.get(key)
+                if value is None or value < 0 or value.as_tuple().exponent < -3:
+                    raise CaptureValidationError(f"{key}: decimal invalido")
+
 
 
 def _prepare_values(connection, form_version_id, form_code, values, *, article_code=None):
@@ -332,7 +344,7 @@ def _prepare_values(connection, form_version_id, form_code, values, *, article_c
         if len(groups) != 1 or groups[0].code != P132_GROUP:
             raise UnsupportedFormDefinitionError("P1-32 requiere exactamente el grupo quimicos")
         clean = cs.validate_form_values(fields, groups, values)
-        _validate_p132(connection, clean, article_code)
+        _validate_p132(connection, clean, article_code, unit_aware=any(f.key == "consumo_turno_um" for f in fields))
         return fields, fields, clean
     fields = cs.load_fields(connection, form_version_id, allow_calculated=True)
     manual = [f for f in fields if f.source == "manual"]
