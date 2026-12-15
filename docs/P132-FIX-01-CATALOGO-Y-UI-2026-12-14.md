@@ -26,3 +26,16 @@
 - QA del usuario: reproducir pantalla verde y contexto de bobina, alta código+nombre, comprobar tabla y entrada de consumos, historial, 403 usuario sin grant, accesibilidad móvil, sin contaminación entre OTs. La captura P1-32 sigue **solo online** y no se incorpora aún al PDF RPB-01.
 
 **Estado del expediente:** EN DESARROLLO / NO DEPLOY hasta CI y QA.
+
+## Decisión funcional aprobada — catálogo general VINTO (14/12/2026)
+
+El usuario aprueba **mostrar los 51 materiales de clase `QUIMICOS` del catálogo oficial `lib/vinto/catalogs.ts`** en la tabla P1-32, y que cualquier alta autorizada con código y nombre se agregue al **catálogo general de artículos de VINTO** para su posterior reutilización. El mockup era referencial: no determina códigos ni nombres oficiales.
+
+**Implementación:**
+- Migración aditiva `0038_p132_official_chemical_master.sql`: materializa los 51 registros oficiales en `vinto_master.article` + `article_version` como clase `QUIMICOS`, mediante SQL idempotente de solo inserción, con guardas estrictas para coincidencias existentes (mismo código, nombre, clase, unidad y estado). No sobrescribe ninguno. Crea únicamente la clase y unidad faltantes cuando corresponda.
+- Fuente contiene 50 insumos en KG y **1 en LT (código 9333, GASOLINA)**; se mantiene la unidad oficial sin conversión ni inferir kg. El código 9511 STRECHT FILM pertenece a SOBRE EMPAQUES y no integra los 51.
+- La API GET del catálogo lee la clasificación más reciente del maestro persistente, incluyendo altas futuras del usuario, con fallback para posibles entradas históricas de `quality_chemical` no migradas. La API POST con autorización por máquina P1-32 y código+nombre inserta únicamente en el maestro común y rechaza códigos duplicados incompatibles; no escribe en `lib/vinto/catalogs.ts`, que es un snapshot generado.
+- P1-32 valida cada UUID contra el maestro general o el catálogo legado, con snapshots y sin convertir unidades ni modificar la versión de formulario publicada. No amplia permisos, no habilita alta offline y no incorpora los consumos al PDF RPB-01.
+- **CI y migración**: comprobar el SHA nuevo, pruebas PG17 de 51 registros y alta, conflicto 409 y permisos, y checksum de 0038. Antes de desplegar, Claude Code debe revisar en producción existencia de códigos homónimos, unidades, estado, permisos y health. Abortará ante divergencias; no forzar `0038` ni ejecutar INSERT manual si los datos difieren.
+
+**Estado:** corrección de código aún en CI, producción sin cambios.
