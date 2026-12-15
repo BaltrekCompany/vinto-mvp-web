@@ -42,12 +42,13 @@ def _grant(connection, user, machine_code, *, lock=False):
 # Recipe authority: generated product-material codes from MFRutaMaterialOP.
 # Includes chemicals, felts, fabrics, pulp, packaging, and other recipe materials.
 RECIPE_MATERIALS_SQL = """
-SELECT a.id, a.code, latest.description
+SELECT a.id, a.code, latest.description, u.code
 FROM vinto_master.article a
 JOIN LATERAL (
-    SELECT v.description FROM vinto_master.article_version v
+    SELECT v.description, v.unit_id FROM vinto_master.article_version v
     WHERE v.article_id=a.id ORDER BY v.version_number DESC LIMIT 1
 ) latest ON true
+JOIN vinto_master.unit u ON u.id=latest.unit_id AND u.active
 WHERE a.active AND a.is_material AND a.code=ANY(%s)
 ORDER BY a.code
 """
@@ -86,4 +87,4 @@ def list_chemicals(machine_code: str, bobbin_id: uuid.UUID, response: Response,
         found = {r[1] for r in rows}
         if missing := allowed - found:
             raise HTTPException(409, f"La receta tiene {len(missing)} materiales no disponibles en el maestro")
-    return {"items": [{"id": str(r[0]), "code": r[1], "name": r[2]} for r in rows]}
+    return {"items": [{"id": str(r[0]), "code": r[1], "name": r[2], "unit": r[3]} for r in rows]}
