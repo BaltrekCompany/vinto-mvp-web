@@ -22,9 +22,9 @@ BEGIN
     FROM vinto_master.material_class
     WHERE code='QUIMICOS' AND name='QUIMICOS';
 
-  -- The pilot reference bundle only includes KG/MM/PACK/UN. VINTO's official
+  -- Empty PG17 templates have no reference units yet; production has KG. VINTO's official
   -- chemicals master has one LT item (GASOLINA), preserve its real unit.
-  INSERT INTO vinto_master.unit(code,label) VALUES ('LT','LT')
+  INSERT INTO vinto_master.unit(code,label) VALUES ('KG','KG'),('LT','LT')
   ON CONFLICT (code) DO NOTHING;
 
   FOR entry IN
