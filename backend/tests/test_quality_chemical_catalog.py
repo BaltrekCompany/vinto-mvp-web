@@ -61,6 +61,32 @@ class ChemicalCatalogueTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(CaptureValidationError):
                 _validate_p132(Catalog(), {"_groups": {"quimicos": [{**row, **broken}]}}, "M3-3038", unit_aware=True)
 
+    def test_v2_cannot_submit_material_outside_current_product_recipe(self):
+        class Catalog:
+            def execute(self, query, params):
+                class Result:
+                    def fetchone(self):
+                        return ("NOT-IN-RECIPE", "MATERIAL AJENO", "KG")
+                return Result()
+        row = {"quimico_id": str(uuid4()), "codigo_de_insumo": "NOT-IN-RECIPE",
+               "insumo_quimico": "MATERIAL AJENO", "unidad_medida": "KG",
+               "consumo_turno_um": Decimal("1")}
+        with self.assertRaisesRegex(CaptureValidationError, "Material no incluido en la receta"):
+            _validate_p132(Catalog(), {"_groups": {"quimicos": [row]}}, "M3-3038", unit_aware=True)
+
+    def test_v2_rejects_stale_material_unit_without_converting_values(self):
+        class Catalog:
+            def execute(self, query, params):
+                class Result:
+                    def fetchone(self):
+                        return ("309105", "FIELTRO ESTILO DYANVENT II 36.00 x 3.1 M (PM3)", "UN")
+                return Result()
+        row = {"quimico_id": str(uuid4()), "codigo_de_insumo": "309105",
+               "insumo_quimico": "FIELTRO ESTILO DYANVENT II 36.00 x 3.1 M (PM3)",
+               "unidad_medida": "KG", "consumo_turno_um": Decimal("2")}
+        with self.assertRaisesRegex(CaptureValidationError, "UM del insumo no coincide"):
+            _validate_p132(Catalog(), {"_groups": {"quimicos": [row]}}, "M3-3038", unit_aware=True)
+
     def test_read_only_endpoint_has_no_creation_route(self):
         from app.quality.chemical_catalog import router
         assert all("POST" not in route.methods for route in router.routes)
