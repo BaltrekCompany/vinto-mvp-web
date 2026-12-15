@@ -100,6 +100,6 @@ def test_pdf_preserves_weight_only_in_production_and_uses_um_in_materials():
     document = production_pdf(report)
     extracted = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(document)).pages)
     assert "PRODUCCI" in extracted
-    assert extracted.count("Peso total") == 1, "Solo PRODUCCIÓN debe mostrar Peso total"
-    assert extracted.count("Cantidad total UM") >= 3, "Fibra, P1-32 y P1-31 usan Cantidad total UM"
+    assert extracted.count("Peso total") == len(report.shifts), "Cada sección PRODUCCIÓN tiene Peso total; insumos usan UM"
+    assert extracted.count("Cantidad total UM") >= len(report.shifts) + 2, "Fibra por turno y P1-32/P1-31 tienen Cantidad total UM"
     assert "2 UN" in extracted, "Las unidades de insumo deben mostrarse junto a su cantidad"
