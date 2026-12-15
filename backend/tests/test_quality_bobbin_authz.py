@@ -171,13 +171,13 @@ class P132ChemicalCaptureTests(GateCase):
 
             self.grant("MP1", "VINTO-P1-32")
             created_chemical = await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "name": "  Adhesivo  A  "})
+                "machine_code": "MP1", "code": "9423", "name": "  Adhesivo  A  "})
             self.assertEqual(created_chemical.status, 201, created_chemical.text)
             item = created_chemical.json()
-            self.assertTrue(item["code"].startswith("Q-"))
+            self.assertEqual(item["code"], "9423")
             self.assertEqual(item["name"], "Adhesivo A")
             again_chemical = await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "name": "adhesivo a"})
+                "machine_code": "MP1", "code": "9423", "name": "Adhesivo A"})
             self.assertEqual(again_chemical.status, 200, again_chemical.text)
             self.assertEqual(again_chemical.json()["id"], item["id"])
             catalog_items = await request("GET", catalog + "?machine_code=MP1", cookie=cookie)
@@ -209,7 +209,7 @@ class P132ChemicalCaptureTests(GateCase):
             self.assertIn(body["capture_id"], [row["id"] for row in history.json()])
             self.revoke("MP1", "VINTO-P1-32")
             self.assertEqual((await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "name": "Otro quimico"})).status, 403)
+                "machine_code": "MP1", "code": "9426", "name": "Otro quimico"})).status, 403)
 
 
 class LivePolicyTests(unittest.TestCase):
