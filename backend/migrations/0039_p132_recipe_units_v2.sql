@@ -29,7 +29,7 @@ BEGIN
  INSERT INTO vinto_config.form_version
   (form_id,version_number,name,area,workflow_id,status,definition_checksum,published_at)
  VALUES (original.form_id,2,'Consumo de materiales e insumos por bobina (UM)','quality',
-         original.workflow_id,'published',expected_checksum,clock_timestamp())
+         original.workflow_id,'draft',expected_checksum,NULL)
  RETURNING id INTO new_id;
  INSERT INTO vinto_config.form_version_machine (form_version_id,machine_id)
  SELECT new_id,machine_id FROM vinto_config.form_version_machine WHERE form_version_id=original.id;
@@ -52,5 +52,6 @@ BEGIN
  INSERT INTO vinto_config.field_definition
  (form_version_id,field_group_id,key,label,value_type,source,required,display_order)
  VALUES (new_id,new_group,'unidad_medida','UM','text','manual',true,6);
+UPDATE vinto_config.form_version SET status='published', published_at=clock_timestamp() WHERE id=new_id;
 END
 $p132v2$;
