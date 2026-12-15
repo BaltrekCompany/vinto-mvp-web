@@ -1,7 +1,7 @@
 """Pure and security boundary regression checks for the P1-32 chemical catalogue."""
 import unittest
 from pydantic import ValidationError
-from app.quality.chemical_catalog import FORM_CODE, ChemicalCreate, generated_code, normalized_code, normalized_name
+from app.quality.chemical_catalog import FORM_CODE, ChemicalCreate, normalized_code, normalized_name
 
 
 class ChemicalCatalogueTests(unittest.TestCase):
@@ -24,12 +24,14 @@ class ChemicalCatalogueTests(unittest.TestCase):
             ChemicalCreate(machine_code="MP1", name="Quimico",
                            permission="catalog.manage")
 
-    def test_server_assigns_stable_codes_independent_of_whitespace_and_case(self):
-        self.assertEqual(generated_code("  Adhesivo   A "), generated_code("adhesivo a"))
-        self.assertTrue(normalized_code(generated_code("Adhesivo A")).startswith("Q-"))
+    def test_code_and_name_are_required_and_canonicalized(self):
+        created = ChemicalCreate(machine_code="MP1", code=" 9423 ", name="Monofosfato M278")
+        self.assertEqual(normalized_code(created.code), "9423")
+        self.assertEqual(normalized_name(created.name), "Monofosfato M278")
         with self.assertRaises(ValidationError):
-            ChemicalCreate(machine_code="MP1", name="Adhesivo A", code="MANUAL")
-
+            ChemicalCreate(machine_code="MP1", name="Monofosfato M278")
+        with self.assertRaises(ValidationError):
+            ChemicalCreate(machine_code="MP1", name="Monofosfato M278", code="9423", permission="catalog.manage")
 
     def test_p132_repeated_rows_validate_catalog_and_numbers(self):
         from decimal import Decimal
