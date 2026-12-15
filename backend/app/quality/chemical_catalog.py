@@ -4,6 +4,7 @@ Both reads and inserts require the current effective P1-32 form grant.
 """
 import re
 import uuid
+from app.p111_recipe_policy import recipe_codes
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 from app.auth.dependencies import require_permission
@@ -30,12 +31,6 @@ def normalized_name(value: str) -> str:
         raise ValueError("Nombre de insumo invalido")
     return result
 
-class ChemicalCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    machine_code: str = Field(min_length=1, max_length=48)
-    code: str = Field(min_length=1, max_length=48)
-    name: str = Field(min_length=2, max_length=200)
-
 def _grant(connection, user, machine_code, *, lock=False):
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,48}", machine_code):
         raise HTTPException(422, "Maquina invalida")
@@ -44,89 +39,51 @@ def _grant(connection, user, machine_code, *, lock=False):
     if not decision.allowed or decision.grant_id is None:
         raise HTTPException(403, "Formulario de quimicos no autorizado")
 
-# The general VINTO material master is the durable source of chemical identities.
-# Keep the 0037 specialist table readable only for legacy P1-32 rows.
-CHEMICALS_SQL = """
-SELECT a.id, a.code, current.description
-FROM vinto_master.article AS a
+# Recipe authority: generated product-material codes from MFRutaMaterialOP.
+# Includes chemicals, felts, fabrics, pulp, packaging, and other recipe materials.
+RECIPE_MATERIALS_SQL = """
+SELECT a.id, a.code, latest.description
+FROM vinto_master.article a
 JOIN LATERAL (
-    SELECT av.description, av.material_class_id
-    FROM vinto_master.article_version AS av
-    WHERE av.article_id=a.id ORDER BY av.version_number DESC LIMIT 1
-) AS current ON true
-JOIN vinto_master.material_class AS cls ON cls.id=current.material_class_id
-WHERE a.is_material=true AND a.active=true AND cls.code='QUIMICOS'
-UNION ALL
-SELECT q.id, q.code, q.name
-FROM vinto_master.quality_chemical AS q
-WHERE q.active=true
-  AND NOT EXISTS (SELECT 1 FROM vinto_master.article AS a WHERE a.code=q.code)
-ORDER BY 2
+    SELECT v.description FROM vinto_master.article_version v
+    WHERE v.article_id=a.id ORDER BY v.version_number DESC LIMIT 1
+) latest ON true
+WHERE a.active AND a.is_material AND a.code=ANY(%s)
+ORDER BY a.code
 """
 
+def _historical_product_code(connection, bobbin_id, machine_code):
+    row = connection.execute(
+        """SELECT a.code
+        FROM vinto_txn.bobbin b
+        JOIN vinto_txn.capture origin ON origin.id=b.source_capture_id
+        JOIN vinto_txn.assignment ass ON ass.id=origin.assignment_id
+        JOIN vinto_txn.work_order_line line ON line.id=ass.work_order_line_id
+        JOIN vinto_master.article_version av ON av.id=line.article_version_id
+        JOIN vinto_master.article a ON a.id=av.article_id
+        JOIN vinto_master.machine m ON m.id=b.machine_id
+        WHERE b.id=%s AND m.code=%s AND ass.machine_id=b.machine_id
+        AND b.rewind_child_position IS NULL""", (bobbin_id, machine_code),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "Bobina o producto de OT no disponible")
+    return row[0]
+
 @router.get("")
-def list_chemicals(machine_code: str, response: Response,
+def list_chemicals(machine_code: str, bobbin_id: uuid.UUID, response: Response,
                    user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)),
                    connection=Depends(get_connection)):
+    """Read-only recipe materials scoped to the selected bobbin and its historical OT."""
     response.headers["Cache-Control"] = "private, no-store"
     with connection.transaction():
         connection.execute("SET TRANSACTION READ ONLY")
         _grant(connection, user, machine_code)
-        rows = connection.execute(
-            CHEMICALS_SQL).fetchall()
-    return {"items": [{"id": str(x[0]), "code": x[1], "name": x[2]} for x in rows]}
-
-@router.post("", status_code=201)
-def create_chemical(body: ChemicalCreate, response: Response,
-                    user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)),
-                    connection=Depends(get_connection)):
-    response.headers["Cache-Control"] = "private, no-store"
-    try:
-        name = normalized_name(body.name)
-        code = normalized_code(body.code)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
-    with connection.transaction():
-        _grant(connection, user, body.machine_code, lock=True)
-        capture_service._lock(connection, "vinto-quality-chemical:" + code)
-        prior = connection.execute(
-            """SELECT a.id, a.is_material, a.active, v.description, cls.code
-               FROM vinto_master.article AS a
-               JOIN LATERAL (
-                 SELECT av.description,av.material_class_id
-                 FROM vinto_master.article_version AS av
-                 WHERE av.article_id=a.id
-                 ORDER BY av.version_number DESC LIMIT 1
-               ) AS v ON true
-               LEFT JOIN vinto_master.material_class cls ON cls.id=v.material_class_id
-               WHERE a.code=%s""", (code,)).fetchone()
-        if prior:
-            if not prior[1] or not prior[2] or prior[4] != "QUIMICOS" or normalized_name(prior[3]).casefold() != name.casefold():
-                raise HTTPException(409, "El codigo ya pertenece a otro articulo, nombre o clase de material")
-            response.status_code = 200
-            return {"id": str(prior[0]), "code": code, "name": prior[3], "already_exists": True}
-        legacy = connection.execute(
-            "SELECT id,name,active FROM vinto_master.quality_chemical WHERE code=%s",
-            (code,)).fetchone()
-        if legacy is not None and (not legacy[2] or normalized_name(legacy[1]).casefold() != name.casefold()):
-            raise HTTPException(409, "El codigo ya existe en el catalogo historico con otro nombre")
-        material_class = connection.execute(
-            "SELECT id FROM vinto_master.material_class WHERE code='QUIMICOS'"
-        ).fetchone()
-        unit = connection.execute(
-            "SELECT id FROM vinto_master.unit WHERE code='KG' AND active=true"
-        ).fetchone()
-        if material_class is None or unit is None:
-            raise HTTPException(503, "El maestro de quimicos no esta instalado")
-        chem_id = legacy[0] if legacy is not None else uuid.uuid4()
-        connection.execute(
-            """INSERT INTO vinto_master.article
-                 (id,code,is_product,is_material,active,created_by)
-               VALUES (%s,%s,false,true,true,%s)""",
-            (chem_id,code,user.user_id))
-        connection.execute(
-            """INSERT INTO vinto_master.article_version
-                 (id,article_id,version_number,description,unit_id,material_class_id,created_by)
-               VALUES (%s,%s,1,%s,%s,%s,%s)""",
-            (uuid.uuid4(),chem_id,name,unit[0],material_class[0],user.user_id))
-    return {"id": str(chem_id), "code": code, "name": name, "already_exists": legacy is not None}
+        article_code = _historical_product_code(connection, bobbin_id, machine_code)
+        allowed = recipe_codes().get(article_code)
+        if not allowed:
+            raise HTTPException(409, "El producto de la OT no tiene receta configurada")
+        rows = connection.execute(RECIPE_MATERIALS_SQL, (list(allowed),)).fetchall()
+        found = {r[1] for r in rows}
+        if missing := allowed - found:
+            raise HTTPException(409, f"La receta tiene {len(missing)} materiales no disponibles en el maestro")
+    return {"items": [{"id": str(r[0]), "code": r[1], "name": r[2]} for r in rows]}
