@@ -98,7 +98,7 @@ export default function Home() {
     // Calidad · VINTO-P1-20: selección e intento pendiente PROPIOS, independientes de los de P1-19 (humedad) y del historial.
     const [selectedPhysicalBobbin, setSelectedPhysicalBobbin] = useState<QualityBobbinInboxItem | null>(null), [physicalAttempt, setPhysicalAttempt] = useState<PendingPhysicalAttempt | null>(null);
     const [selectedChemicalBobbin, setSelectedChemicalBobbin] = useState<QualityBobbinInboxItem | null>(null);
-    const [chemicalPending, setChemicalPending] = useState<{ bobbinId: string; payload: { capture_id: string; form_code: "VINTO-P1-32"; device_key: string; values: { observaciones?: string; _groups: { quimicos: { quimico_id: string; codigo_de_insumo: string; insumo_quimico: string; caudal_ml_min: string; consumo_turno_kg: string }[] } } } } | null>(null);
+    const [chemicalPending, setChemicalPending] = useState<{ bobbinId: string; payload: { capture_id: string; form_code: "VINTO-P1-32"; device_key: string; values: { observaciones?: string; _groups: { quimicos: { quimico_id: string; codigo_de_insumo: string; insumo_quimico: string; caudal_ml_min?: string; unidad_medida: string; consumo_turno_um: string }[] } } } } | null>(null);
     // Rebobinado CENTRAL (M4-A): formulario abierto (P1-10 / P1-29) con el contexto de la asignación central, e intentos pendientes PROPIOS (el contexto original se conserva con el intento).
     const [rebCapture, setRebCapture] = useState<{ screen: FormScreen; context: CaptureContext } | null>(null), [rebRefresh, setRebRefresh] = useState(0);
     // DEV-B1: fichas candidatas centrales de Bobinas (P1-05 / P1-31); solo se ofrecen si el backend las publica. El intento pendiente conserva SU contexto original.
