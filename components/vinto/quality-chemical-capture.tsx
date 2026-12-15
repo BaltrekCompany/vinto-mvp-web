@@ -15,13 +15,13 @@ import { beginSessionOperation } from "@/lib/vinto/session-epoch";
 const FORM_CODE = "VINTO-P1-32";
 const DECIMAL = /^\d+(?:\.\d{1,3})?$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-type Chemical = { id: string; code: string; name: string };
+type Chemical = { id: string; code: string; name: string; unit: string };
 type Row = { flow: string; usage: string };
-type Payload = { capture_id: string; form_code: typeof FORM_CODE; device_key: string; values: { observaciones?: string; _groups: { quimicos: { quimico_id: string; codigo_de_insumo: string; insumo_quimico: string; caudal_ml_min: string; consumo_turno_kg: string }[] } } };
+type Payload = { capture_id: string; form_code: typeof FORM_CODE; device_key: string; values: { observaciones?: string; _groups: { quimicos: { quimico_id: string; codigo_de_insumo: string; insumo_quimico: string; caudal_ml_min?: string; unidad_medida: string; consumo_turno_um: string }[] } } };
 type Pending = { bobbinId: string; payload: Payload };
 type Props = { item: QualityBobbinInboxItem; online: boolean; back: () => void; onSubmitted: () => void; onSessionLost: () => void; pending: Pending | null; setPending: (v: Pending | null) => void };
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
-const parseChemical = (v: unknown): Chemical | null => record(v) && typeof v.id === "string" && UUID.test(v.id) && typeof v.code === "string" && typeof v.name === "string" ? { id: v.id, code: v.code, name: v.name } : null;
+const parseChemical = (v: unknown): Chemical | null => record(v) && typeof v.id === "string" && UUID.test(v.id) && typeof v.code === "string" && typeof v.name === "string" && typeof v.unit === "string" && v.unit.length > 0 ? { id: v.id, code: v.code, name: v.name, unit: v.unit } : null;
 const parseCatalog = (v: unknown): Chemical[] | null => {
     if (!record(v) || !Array.isArray(v.items)) return null;
     const rows = v.items.map(parseChemical);
@@ -51,7 +51,6 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
     const bobbinId = item.bobbin.id;
     const locked = busy || pending !== null;
     const recipe = RECIPES_BY_PRODUCT[item.production.line.article.code] ?? [];
-    const recipeByCode = new Map(recipe.map(r => [r.code, r]));
     const orderByCode = new Map(recipe.map((r, i) => [r.code, i]));
     const visibleCatalog = [...catalog].sort((a, b) => (orderByCode.get(a.code) ?? 9999) - (orderByCode.get(b.code) ?? 9999));
     const activeCount = catalog.filter(x => values[x.id] && (values[x.id].flow.trim() !== "" || values[x.id].usage.trim() !== "")).length;
@@ -80,13 +79,13 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
     function payload(): Payload | null {
         if (!loaded) return null;
         const selected = catalog.filter(x => values[x.id] && (values[x.id].flow.trim() !== "" || values[x.id].usage.trim() !== ""));
-        if (selected.length < 1 || selected.length > 20) return null;
+        if (selected.length < 1 || selected.length > 40) return null;
         const detail: Payload["values"]["_groups"]["quimicos"] = [];
         for (const chemical of selected) {
             const row = values[chemical.id];
             const flow = row.flow.trim().replace(",", "."), usage = row.usage.trim().replace(",", ".");
-            if (!DECIMAL.test(flow) || !DECIMAL.test(usage)) return null;
-            detail.push({ quimico_id: chemical.id, codigo_de_insumo: chemical.code, insumo_quimico: chemical.name, caudal_ml_min: flow, consumo_turno_kg: usage });
+            if ((flow && !DECIMAL.test(flow)) || !DECIMAL.test(usage)) return null;
+            detail.push({ quimico_id: chemical.id, codigo_de_insumo: chemical.code, insumo_quimico: chemical.name, ...(flow ? { caudal_ml_min: flow } : {}), unidad_medida: chemical.unit, consumo_turno_um: usage });
         }
         if (notes.length > 10000) return null;
         return { capture_id: crypto.randomUUID(), form_code: FORM_CODE, device_key: getDeviceKey(), values: { ...(notes.trim() ? { observaciones: notes.trim() } : {}), _groups: { quimicos: detail } } };
@@ -96,7 +95,7 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
         const live = beginSessionOperation();
         if (sending.current || !online) return setNotice("Este formulario requiere conexión y autorización vigente. La captura offline P1-32 aún no está habilitada.");
         const current = pending ?? (() => { const p = payload(); return p ? { bobbinId, payload: p } : null; })();
-        if (!current) return setNotice("Completa caudal y consumo en una o más filas (máximo 20 materiales por registro). Usa valores no negativos con hasta tres decimales.");
+        if (!current) return setNotice("Registra el consumo únicamente de los materiales utilizados (máximo 40). El caudal es opcional; el consumo debe ser un decimal no negativo con hasta tres decimales.");
         if (current.bobbinId !== bobbinId) return setNotice("El envío pendiente pertenece a otra bobina y no puede redirigirse.");
         if (!pending) setPending(current);
         sending.current = true; setBusy(true); setNotice("");
@@ -141,19 +140,17 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
                 {!online && <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">Este formulario requiere conexión. Los materiales se obtienen de la receta del producto, sin altas manuales.</p>}
                 <h2 className="mb-3 mt-5 font-semibold text-[#123f32]">Materiales e insumos de la receta del producto</h2>
                 <div className="max-h-[420px] overflow-auto rounded-lg border border-slate-300">
-                    <table className="w-full min-w-[1100px] border-collapse text-left text-sm">
+                    <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-[#123f32] text-white"><tr>
-                            <th className="p-3">Código</th><th className="p-3">MaterialUso</th><th className="p-3">Material / insumo</th><th className="p-3">Cantidad receta</th><th className="p-3">Unidad receta</th>
-                            <th className="p-3">Caudal (ml/min)</th><th className="p-3">Consumo turno (kg)</th>
+                            <th className="p-3">Código</th><th className="p-3">Insumo</th>
+                            <th className="p-3">Caudal (ml/min)</th><th className="p-3">UM</th><th className="p-3">Consumo turno UM</th>
                         </tr></thead>
                         <tbody>
                             {visibleCatalog.map(c => <tr key={c.id} className="border-b border-slate-200 last:border-0">
                                 <td className="p-3 font-semibold">{c.code}</td>
-                                <td className="p-3">{recipeByCode.get(c.code)?.usage ?? "Sin uso definido"}</td>
                                 <td className="p-3">{c.name}</td>
-                                <td className="p-3">{recipeByCode.get(c.code)?.quantity ?? ""}</td>
-                                <td className="p-3">{recipeByCode.get(c.code)?.unit ?? ""}</td>
                                 <td className="p-2"><Input aria-label={`Caudal de ${c.name}`} inputMode="decimal" className="bg-white" value={values[c.id]?.flow ?? ""} disabled={!online || locked || !loaded} onChange={e => update(c.id, "flow", e.target.value)}/></td>
+                                <td className="p-3 font-semibold">{c.unit}</td>
                                 <td className="p-2"><Input aria-label={`Consumo de ${c.name}`} inputMode="decimal" className="bg-white" value={values[c.id]?.usage ?? ""} disabled={!online || locked || !loaded} onChange={e => update(c.id, "usage", e.target.value)}/></td>
                             </tr>)}
                         </tbody>
@@ -161,7 +158,7 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
                     {loaded && catalog.length === 0 && <p className="p-5 text-sm text-slate-600">No hay materiales disponibles para la receta de este producto.</p>}
                     {!loaded && <p className="p-5 text-sm text-slate-600">Los químicos no están disponibles hasta que el servidor confirme el catálogo autorizado.</p>}
                 </div>
-                <p className="mt-2 text-xs text-slate-600">Completa ambos valores únicamente para los materiales utilizados. Filas sin datos no se enviarán. Seleccionados: {activeCount}/20.</p>
+                <p className="mt-2 text-xs text-slate-600">Completa consumo solo para los materiales utilizados; caudal opcional. Las filas vacías no se envían. Seleccionados: {activeCount}/40.</p>
                 <div className="mt-5"><Label htmlFor="p132-notes">Observaciones</Label><Textarea id="p132-notes" className="mt-2" value={notes} disabled={locked || !online} onChange={e => setNotes(e.target.value)}/></div>
                 {notice && <p role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">{notice}</p>}
                 <div className="mt-5 flex justify-end border-t border-slate-200 pt-4"><Button className="bg-[#126647] hover:bg-[#0e5038]" disabled={!online || busy || (!loaded && !pending)} onClick={send}><Send className="mr-2 h-4 w-4"/>{pending ? "Reintentar mismo envío" : "Enviar registro trazable"}</Button></div>
