@@ -51,7 +51,7 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
     const bobbinId = item.bobbin.id;
     const locked = busy || pending !== null;
     const recipe = RECIPES_BY_PRODUCT[item.production.line.article.code] ?? [];
-    const usageByCode = new Map(recipe.map(r => [r.code, r.usage]));
+    const recipeByCode = new Map(recipe.map(r => [r.code, r]));
     const orderByCode = new Map(recipe.map((r, i) => [r.code, i]));
     const visibleCatalog = [...catalog].sort((a, b) => (orderByCode.get(a.code) ?? 9999) - (orderByCode.get(b.code) ?? 9999));
     const activeCount = catalog.filter(x => values[x.id] && (values[x.id].flow.trim() !== "" || values[x.id].usage.trim() !== "")).length;
@@ -141,16 +141,18 @@ export function QualityChemicalCapture({ item, online, back, onSubmitted, onSess
                 {!online && <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">Este formulario requiere conexión. Los materiales se obtienen de la receta del producto, sin altas manuales.</p>}
                 <h2 className="mb-3 mt-5 font-semibold text-[#123f32]">Materiales e insumos de la receta del producto</h2>
                 <div className="max-h-[420px] overflow-auto rounded-lg border border-slate-300">
-                    <table className="w-full min-w-[900px] border-collapse text-left text-sm">
+                    <table className="w-full min-w-[1100px] border-collapse text-left text-sm">
                         <thead className="sticky top-0 z-10 bg-[#123f32] text-white"><tr>
-                            <th className="p-3">Código</th><th className="p-3">MaterialUso</th><th className="p-3">Material / insumo</th>
+                            <th className="p-3">Código</th><th className="p-3">MaterialUso</th><th className="p-3">Material / insumo</th><th className="p-3">Cantidad receta</th><th className="p-3">Unidad receta</th>
                             <th className="p-3">Caudal (ml/min)</th><th className="p-3">Consumo turno (kg)</th>
                         </tr></thead>
                         <tbody>
                             {visibleCatalog.map(c => <tr key={c.id} className="border-b border-slate-200 last:border-0">
                                 <td className="p-3 font-semibold">{c.code}</td>
-                                <td className="p-3">{usageByCode.get(c.code) ?? "Sin uso definido"}</td>
+                                <td className="p-3">{recipeByCode.get(c.code)?.usage ?? "Sin uso definido"}</td>
                                 <td className="p-3">{c.name}</td>
+                                <td className="p-3">{recipeByCode.get(c.code)?.quantity ?? ""}</td>
+                                <td className="p-3">{recipeByCode.get(c.code)?.unit ?? ""}</td>
                                 <td className="p-2"><Input aria-label={`Caudal de ${c.name}`} inputMode="decimal" className="bg-white" value={values[c.id]?.flow ?? ""} disabled={!online || locked || !loaded} onChange={e => update(c.id, "flow", e.target.value)}/></td>
                                 <td className="p-2"><Input aria-label={`Consumo de ${c.name}`} inputMode="decimal" className="bg-white" value={values[c.id]?.usage ?? ""} disabled={!online || locked || !loaded} onChange={e => update(c.id, "usage", e.target.value)}/></td>
                             </tr>)}
