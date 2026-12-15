@@ -15,6 +15,14 @@ DECLARE
   entry_unit_id uuid;
   inserted integer := 0;
 BEGIN
+  -- A clean installation starts with schema-only migrations and imports its
+  -- reference bundle later. Never materialize a partial master before that
+  -- import, because it changes import counts and historical audit baselines.
+  -- In VINTO production the reference master is present before 0038.
+  IF NOT EXISTS (SELECT 1 FROM vinto_master.article) THEN
+    RAISE NOTICE 'P132: reference master absent; skipping initial materialization';
+    RETURN;
+  END IF;
   INSERT INTO vinto_master.material_class(code,name)
   VALUES ('QUIMICOS','QUIMICOS')
   ON CONFLICT (code) DO NOTHING;
