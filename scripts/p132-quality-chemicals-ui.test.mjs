@@ -13,7 +13,7 @@ test("P1-32 mounted in Calidad execution and restricted by backend eligibility",
 });
 test("P1-32 does not register offline or invent cross-bobbin or shift totals", () => {
     const form = read("components/vinto/quality-chemical-capture.tsx");
-    assert.match(form, /Para agregar un nuevo químico, conéctate y utiliza el modo online/);
+    assert.match(form, /Los materiales se obtienen de la receta del producto/);
     assert.match(form, /if \(sending\.current \|\| !online\)/);
     assert.match(form, /current\.bobbinId !== bobbinId/);
     assert.match(form, /setPending\(current\)/);
@@ -30,18 +30,30 @@ test("P1-32 owns separate history detail, validated chemical IDs and protected A
     assert.match(router, /body\.form_code == capture_service\.P132_FORM/);
 });
 
-test("P1-32 uses fixed chemical rows with the original green context and manual code/name", () => {
+test("P1-32 displays all recipe materials without catalog creation", () => {
     const form = read("components/vinto/quality-chemical-capture.tsx");
     const admin = read("backend/app/admin/catalog.py");
-    assert.match(form, /Químicos e insumos fijos/);
+    assert.match(form, /Materiales e insumos de la receta del producto/);
     assert.match(form, /bg-\[#123f32\]/);
     assert.match(form, /Línea \/ PV/);
     assert.match(form, /Gramaje/);
-    assert.match(form, /catalog\.map\(c => <tr/);
+    assert.match(form, /visibleCatalog\.map\(c => <tr/);
     assert.doesNotMatch(form, /<select/);
-    assert.match(form, /newCode/);
-    assert.match(form, /body: \{ machine_code: machineCode, code, name \}/);
+    assert.doesNotMatch(form, /newCode|addChemical|Añadir químico/);
+    assert.match(form, /MaterialUso/);
+    assert.match(form, /RECIPES_BY_PRODUCT/);
     assert.match(form, /result\.status === 403/);
     assert.match(form, /result\.data\.length === 0/);
     assert.match(admin, /CHEMICAL_BOBBIN_FORM_CODES/);
+});
+
+test("P1-32 backend reads entire recipe including fabrics and pulp", () => {
+    const catalog = read("backend/app/quality/chemical_catalog.py");
+    const captures = read("backend/app/quality/capture_service.py");
+    assert.match(catalog, /_historical_product_code/);
+    assert.match(catalog, /recipe_codes\(\)/);
+    assert.doesNotMatch(catalog, /cls\.code='QUIMICOS'/);
+    assert.doesNotMatch(catalog, /@router\.post/);
+    assert.match(captures, /material\[0\] not in allowed/);
+    assert.match(captures, /context\.assignment_id/);
 });
