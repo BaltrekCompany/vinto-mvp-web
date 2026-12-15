@@ -22,6 +22,11 @@ BEGIN
     FROM vinto_master.material_class
     WHERE code='QUIMICOS' AND name='QUIMICOS';
 
+  -- The pilot reference bundle only includes KG/MM/PACK/UN. VINTO's official
+  -- chemicals master has one LT item (GASOLINA), preserve its real unit.
+  INSERT INTO vinto_master.unit(code,label) VALUES ('LT','LT')
+  ON CONFLICT (code) DO NOTHING;
+
   FOR entry IN
     SELECT code,name,unit FROM (VALUES
       ('9442', 'ALCALINO P/FIELTRO - PRESSTIGE FB7382', 'KG'),
