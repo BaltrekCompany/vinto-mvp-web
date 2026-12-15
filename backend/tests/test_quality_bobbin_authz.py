@@ -183,6 +183,23 @@ class P132ChemicalCaptureTests(GateCase):
             catalog_items = await request("GET", catalog + "?machine_code=MP1", cookie=cookie)
             self.assertEqual(catalog_items.status, 200)
             self.assertIn(item["id"], [x["id"] for x in catalog_items.json()["items"]])
+            listed = {row["code"]: row for row in catalog_items.json()["items"]}
+            # 51 official chemicals are visible by code, plus one ad hoc entry.
+            self.assertGreaterEqual(len(listed), 52)
+            self.assertEqual(listed["9423"]["name"], "CREPETROL M 278 - MONOFOSFATO")
+            self.assertEqual(listed["9333"]["name"], "GASOLINA")
+            self.assertTrue(self.connection.execute(
+                "SELECT is_material FROM vinto_master.article WHERE id=%s",
+                (listed["9423"]["id"],)).fetchone()[0])
+            self.assertTrue(self.connection.execute(
+                "SELECT is_material FROM vinto_master.article WHERE id=%s",
+                (item["id"],)).fetchone()[0])
+            self.assertIsNone(self.connection.execute(
+                "SELECT id FROM vinto_master.quality_chemical WHERE code=%s",
+                ("QA-P132-001",)).fetchone())
+            collision = await request("POST", catalog, cookie=cookie, json_body={
+                "machine_code": "MP1", "code": "9423", "name": "Nombre incompatible"})
+            self.assertEqual(collision.status, 409)
 
             values = {"_groups": {"quimicos": [{"quimico_id": item["id"],
                 "codigo_de_insumo": item["code"], "insumo_quimico": item["name"],
