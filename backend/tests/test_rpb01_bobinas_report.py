@@ -91,3 +91,15 @@ def test_recipe_consumption_preserves_units_and_product_shifts():
     text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
     assert "Cantidad total UM" in text
     assert "3 UN" in text and "0.25 KG" in text
+
+def test_pdf_preserves_weight_only_in_production_and_uses_um_in_materials():
+    p, f, c = sample()
+    consumption = [("mat-1", "AM", "Mañana", "30125", "Bobina Tissue",
+                    "309105", "Fieltro", "UN", Decimal("2"), None, 2)]
+    report = build_report(date(2026, 11, 18), "MP1", p, f, c, consumption)
+    document = production_pdf(report)
+    extracted = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(document)).pages)
+    assert "PRODUCCI" in extracted
+    assert extracted.count("Peso total") == 1, "Solo PRODUCCIÓN debe mostrar Peso total"
+    assert extracted.count("Cantidad total UM") >= 3, "Fibra, P1-32 y P1-31 usan Cantidad total UM"
+    assert "2 UN" in extracted, "Las unidades de insumo deben mostrarse junto a su cantidad"
