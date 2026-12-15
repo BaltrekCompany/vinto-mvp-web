@@ -43,6 +43,7 @@ class ChemicalCatalogueTests(unittest.TestCase):
             def __init__(self):
                 self.lookup = {}
             def execute(self, query, params):
+                self.last_query = query
                 class Result:
                     def __init__(self, found):
                         self.found = found
@@ -55,6 +56,8 @@ class ChemicalCatalogueTests(unittest.TestCase):
         row = {"quimico_id": str(item), "codigo_de_insumo": "Q-001", "insumo_quimico": "Adhesivo A",
                "caudal_ml_min": Decimal("1.250"), "consumo_turno_kg": Decimal("0.500")}
         _validate_p132(catalog, {"_groups": {"quimicos": [row]}})
+        self.assertIn("vinto_master.article", catalog.last_query)
+        self.assertIn("vinto_master.quality_chemical", catalog.last_query)
         for changed in ({"caudal_ml_min": Decimal("-0.1")}, {"consumo_turno_kg": Decimal("0.0001")},
                         {"codigo_de_insumo": "ALTERADO"}, {"insumo_quimico": "Falso"}):
             with self.subTest(changed=changed), self.assertRaises(CaptureValidationError):
