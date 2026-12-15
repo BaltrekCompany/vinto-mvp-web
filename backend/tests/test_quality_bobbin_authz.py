@@ -46,6 +46,16 @@ STATE = {}
 
 def setUpModule():
     STATE["template"] = build_reference_template("vinto_d2c1_tpl")
+    # Migration 0038 skips an empty schema. Once the reference bundle is installed,
+    # materialize the approved official catalogue in this isolated P1-32 template.
+    from app.ephemeral_db import connect
+    with connect(STATE["template"]) as connection:
+        migration = BACKEND / "migrations/0038_p132_official_chemical_master.sql"
+        connection.execute(migration.read_text(encoding="utf-8"))
+        assert connection.execute("SELECT count(*) FROM vinto_master.article a "
+            "JOIN vinto_master.article_version v ON v.article_id=a.id "
+            "JOIN vinto_master.material_class cls ON cls.id=v.material_class_id "
+            "WHERE cls.code='QUIMICOS'").fetchone()[0] == 51
     f3.STATE["template"] = STATE["template"]
 
 
