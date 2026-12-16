@@ -390,7 +390,22 @@ def _existing_matches(connection, existing, *, actor_id, bobbin_id, form_code, d
             or stored_form_code != form_code or stored_device_key != device_key):
         return False
     try:
-        incoming = _prepare_values(connection, form_version_id, form_code, values)[2]
+        product_code = None
+        if form_code == P132_FORM:
+            product = connection.execute(
+                """SELECT a.code FROM vinto_txn.capture c
+                   JOIN vinto_txn.assignment ass ON ass.id=c.assignment_id
+                   JOIN vinto_txn.work_order_line wol ON wol.id=ass.work_order_line_id
+                   JOIN vinto_master.article_version av ON av.id=wol.article_version_id
+                   JOIN vinto_master.article a ON a.id=av.article_id
+                   WHERE c.id=%s""", (capture_id,),
+            ).fetchone()
+            if product is None:
+                return False
+            product_code = product[0]
+        incoming = _prepare_values(
+            connection, form_version_id, form_code, values, article_code=product_code,
+        )[2]
     except (CaptureValidationError, UnsupportedFormDefinitionError):
         return False
     return incoming == cs._stored_values(connection, capture_id)
