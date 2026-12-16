@@ -473,6 +473,39 @@ def submit_quality_capture(connection, *, actor_id, bobbin_id, capture_id, form_
         _check_declared_bobbin(connection, form_code, bobbin_id, clean, manual)
         _check_minimums(form_code, clean)
 
+        # P1-32 consumption is a TOTAL for the machine, product and operational
+        # shift/date, not an additive per-bobbin consumption. The original bobbin
+        # is retained solely as the historical OT/context evidence.
+        # Serialize across DIFFERENT bobbins and capture IDs using a common lock.
+        if form_code == P132_FORM:
+            cs._lock(connection, f"vinto-p132-turn-once:{context.machine_id}:{context.operating_date}:{context.shift_schedule_id}:{article_code}")
+            previous = connection.execute(
+                """SELECT previous.id
+                   FROM vinto_txn.capture previous
+                   JOIN vinto_config.form_version previous_version
+                     ON previous_version.id=previous.form_version_id
+                   JOIN vinto_config.form previous_form ON previous_form.id=previous_version.form_id
+                   JOIN vinto_txn.assignment previous_assignment
+                     ON previous_assignment.id=previous.assignment_id
+                   JOIN vinto_txn.work_order_line previous_line
+                     ON previous_line.id=previous_assignment.work_order_line_id
+                   JOIN vinto_master.article_version previous_article_version
+                     ON previous_article_version.id=previous_line.article_version_id
+                   JOIN vinto_master.article previous_article
+                     ON previous_article.id=previous_article_version.article_id
+                   WHERE previous_form.code=%s AND previous_version.area='quality'
+                     AND previous.machine_id=%s AND previous.operating_date=%s
+                     AND previous.shift_schedule_id=%s AND previous_article.code=%s
+                     AND previous.status IN ('submitted','closed')
+                   LIMIT 1""",
+                (P132_FORM, context.machine_id, context.operating_date,
+                 context.shift_schedule_id, article_code),
+            ).fetchone()
+            if previous is not None:
+                raise CaptureValidationError(
+                    "El consumo del turno para este producto ya fue registrado en otra bobina"
+                )
+
         # Operational rule: a physical bobbin has only ONE submitted capture
         # per Quality form, regardless of the author, device or online/offline
         # transport. Keep all historical rows untouched.
