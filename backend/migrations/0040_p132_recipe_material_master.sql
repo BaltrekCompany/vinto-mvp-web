@@ -145,10 +145,10 @@ BEGIN
   ) AS official(code, description, material_class, unit)
   LOOP
     INSERT INTO vinto_master.material_class (code, name)
-    VALUES (entry.material_class, entry.material_class)
+    VALUES (replace(entry.material_class, ' ', '_'), entry.material_class)
     ON CONFLICT (code) DO NOTHING;
     SELECT id INTO cls_id FROM vinto_master.material_class
-    WHERE code=entry.material_class AND name=entry.material_class;
+    WHERE code=replace(entry.material_class, ' ', '_') AND name=entry.material_class;
     IF cls_id IS NULL THEN
       RAISE EXCEPTION 'P132: material class mismatch for %', entry.material_class;
     END IF;
