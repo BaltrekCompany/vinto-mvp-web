@@ -2,7 +2,7 @@
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from app.reports.bobinas_production_schemas import BobinasProductionReport, ShiftSection, ProductionRow, MaterialRow
+from app.reports.bobinas_production_schemas import BobinasProductionReport, ShiftSection, ProductionRow, MaterialRow, RecipeMaterialRow
 from app.sectors import SECTOR_BOBINAS, scoped_sector_codes
 
 MACHINES = ("MP1", "MP3")
@@ -58,6 +58,41 @@ SELECT c.id,
 LEFT JOIN vinto_txn.capture_detail d ON d.capture_id = c.id AND d.field_definition_id = fd.id AND d.group_row_id IS NULL
 WHERE c.operating_date""").replace("  AND f.code = %s\n","  AND f.code = %s\nGROUP BY c.id\n") + " ORDER BY c.id"
 
+# P1-32 is recorded against a physical bobbin; the origin F3 supplies its OT,
+# product and operational shift. Its quantities must never be added across UMs.
+RECIPE_CONSUMPTION_SQL = """
+SELECT c.id, sh.code, sh.name, ar.code, av.description,
+       MAX(d.value_text) FILTER (WHERE fd.key='codigo_de_insumo') AS material_code,
+       MAX(d.value_text) FILTER (WHERE fd.key='insumo_quimico') AS material,
+       MAX(d.value_text) FILTER (WHERE fd.key='unidad_medida') AS unit,
+       MAX(d.value_decimal) FILTER (WHERE fd.key='consumo_turno_um') AS quantity_um,
+       MAX(d.value_decimal) FILTER (WHERE fd.key='consumo_turno_kg') AS legacy_kg,
+       fv.version_number
+FROM vinto_txn.capture c
+JOIN vinto_config.form_version fv ON fv.id=c.form_version_id AND fv.area='quality'
+JOIN vinto_config.form f ON f.id=fv.form_id AND f.code='VINTO-P1-32'
+JOIN vinto_txn.bobbin b ON b.id=c.bobbin_id
+JOIN vinto_txn.capture origin ON origin.id=b.source_capture_id
+JOIN vinto_txn.assignment ass ON ass.id=origin.assignment_id
+JOIN vinto_txn.work_order_line wol ON wol.id=ass.work_order_line_id
+JOIN vinto_txn.work_order_version wov ON wov.id=wol.work_order_version_id
+JOIN vinto_txn.work_order wo ON wo.id=wov.work_order_id
+JOIN vinto_master.article_version av ON av.id=wol.article_version_id
+JOIN vinto_master.article ar ON ar.id=av.article_id
+JOIN vinto_master.machine m ON m.id=b.machine_id
+JOIN vinto_master.sector sec ON sec.id=m.sector_id
+JOIN vinto_config.shift_schedule sch ON sch.id=origin.shift_schedule_id
+JOIN vinto_config.shift sh ON sh.id=sch.shift_id
+JOIN vinto_txn.capture_group_row gr ON gr.capture_id=c.id AND gr.form_version_id=c.form_version_id
+JOIN vinto_txn.capture_detail d ON d.capture_id=c.id AND d.group_row_id=gr.id
+JOIN vinto_config.field_definition fd ON fd.id=d.field_definition_id
+WHERE origin.operating_date=%s AND m.code=%s AND sec.code=ANY(%s)
+  AND wo.qa_retired IS FALSE AND c.status IN ('submitted','closed')
+  AND fd.key=ANY(ARRAY['codigo_de_insumo','insumo_quimico','unidad_medida','consumo_turno_um','consumo_turno_kg'])
+GROUP BY c.id, sh.code, sh.name, ar.code, av.description, gr.id, fv.version_number
+ORDER BY sh.code, ar.code, gr.row_number
+"""
+
 class BobinasReportForbidden(Exception): pass
 class BobinasReportSourceError(Exception): pass
 
@@ -73,7 +108,7 @@ def decimal(value):
 def output_number(value):
     return format(value, "f")
 
-def build_report(operating_date, machine, productions, fibers, chemicals):
+def build_report(operating_date, machine, productions, fibers, chemicals, recipe_consumptions=()):
     if machine not in MACHINES: raise ValueError("Unexpected machine")
     sections = {}
     product_groups = defaultdict(lambda: [set(), Decimal(0), Decimal(0), False, "", ""])
@@ -101,6 +136,30 @@ def build_report(operating_date, machine, productions, fibers, chemicals):
             continue
         amount = decimal(quantity) * decimal(unit_weight)
         fiber_groups[shift_code][material] += amount
+    recipe_totals = defaultdict(Decimal)
+    recipe_names = {}
+    for (capture_id, shift_code, shift_name, product_code, product_name,
+         code, material, unit, quantity_um, legacy_kg, version_number) in recipe_consumptions:
+        if not code or not material:
+            notes.append("Algunas capturas P1-32 carecen de identificacion de insumo.")
+            continue
+        if version_number >= 2:
+            if not unit or quantity_um is None:
+                notes.append("Hay registros P1-32 sin UM o consumo valido.")
+                continue
+            quantity = quantity_um
+        else:
+            unit, quantity = "KG", legacy_kg
+            if quantity is None:
+                notes.append("Una captura historica P1-32 no tiene consumo KG.")
+                continue
+        if unit not in ("KG", "LT", "UN", "M", "G", "L", "MT") and not str(unit).strip():
+            notes.append("Hay un consumo P1-32 sin unidad valida.")
+            continue
+        key = (shift_code, product_code, code, unit)
+        recipe_totals[key] += decimal(quantity)
+        recipe_names[key] = (product_name, material)
+        sections[shift_code] = shift_name
     outputs = []
     for shift_code in sorted(sections, key=lambda code: (0 if "mañ" in sections[code].lower() or "man" in sections[code].lower() else 1 if "noch" in sections[code].lower() else 2, code)):
         products = []
@@ -111,7 +170,13 @@ def build_report(operating_date, machine, productions, fibers, chemicals):
                 metraje_incomplete=incomplete))
         fiber = [MaterialRow(code="—", material=name, weight_kg=output_number(weight), source="VINTO-P1-04")
                  for name, weight in sorted(fiber_groups[shift_code].items())]
-        outputs.append(ShiftSection(shift_code=shift_code, shift_name=sections[shift_code], production=products, fiber=fiber))
+        recipe_rows = [RecipeMaterialRow(product_code=product_code, product=recipe_names[key][0],
+                            code=code, material=recipe_names[key][1], unit=unit,
+                            quantity=output_number(quantity))
+                       for key, quantity in sorted(recipe_totals.items())
+                       for shift, product_code, code, unit in [key] if shift==shift_code]
+        outputs.append(ShiftSection(shift_code=shift_code, shift_name=sections[shift_code],
+                                    production=products, fiber=fiber, recipe_materials=recipe_rows))
     daily = defaultdict(Decimal)
     if any(fiber_groups.values()):
         notes.append("Fibra P1-04 no registra código de material: se muestra el nombre sin inventar código.")
@@ -144,4 +209,5 @@ def get_bobinas_report(connection, *, sectors, operating_date: date, machine: st
         fiber = connection.execute(FIBER_SQL, (operating_date, machine, scope, "VINTO-P1-04")).fetchall()
         chemicals = connection.execute(CHEMICAL_SQL, ("consumo_dia_mp1_kg" if machine == "MP1" else "consumo_dia_mp3_kg",
             operating_date, machine, scope, "VINTO-P1-31")).fetchall()
-    return build_report(operating_date, machine, production, fiber, chemicals)
+        recipe_consumptions = connection.execute(RECIPE_CONSUMPTION_SQL, (operating_date, machine, scope)).fetchall()
+    return build_report(operating_date, machine, production, fiber, chemicals, recipe_consumptions)

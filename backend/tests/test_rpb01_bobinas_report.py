@@ -73,3 +73,33 @@ def test_query_keeps_capture_streams_separate():
     assert "vinto_txn.bobbin b" in PRODUCTION_SQL
     assert "vinto_txn.bobbin b" not in FIBER_SQL
     assert "vinto_txn.bobbin b" not in CHEMICAL_SQL
+
+def test_recipe_consumption_preserves_units_and_product_shifts():
+    p, f, c = sample()
+    consumption = [
+        ("a", "AM", "Mañana", "30125", "Bobina Tissue", "309105", "Fieltro", "UN", Decimal("2"), None, 2),
+        ("b", "AM", "Mañana", "30125", "Bobina Tissue", "309105", "Fieltro", "UN", Decimal("1"), None, 2),
+        ("c", "AM", "Mañana", "30125", "Bobina Tissue", "9442", "Alcalino", "KG", Decimal("0.25"), None, 2),
+        ("d", "PM", "Noche", "30130", "Bobina Tissue 25", "309105", "Fieltro", "UN", Decimal("4"), None, 2),
+    ]
+    report = build_report(date(2026, 11, 18), "MP1", p, f, c, consumption)
+    rows = report.shifts[0].recipe_materials
+    assert [(r.code, r.quantity, r.unit) for r in rows] == [("309105", "3", "UN"), ("9442", "0.25", "KG")]
+    assert [(r.code, r.quantity, r.unit) for r in report.shifts[1].recipe_materials] == [("309105", "4", "UN")]
+    assert report.shifts[0].production[0].weight_kg == "8050"
+    pdf = production_pdf(report)
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    assert "Cantidad total UM" in text
+    assert "3 UN" in text and "0.25 KG" in text
+
+def test_pdf_preserves_weight_only_in_production_and_uses_um_in_materials():
+    p, f, c = sample()
+    consumption = [("mat-1", "AM", "Mañana", "30125", "Bobina Tissue",
+                    "309105", "Fieltro", "UN", Decimal("2"), None, 2)]
+    report = build_report(date(2026, 11, 18), "MP1", p, f, c, consumption)
+    document = production_pdf(report)
+    extracted = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(document)).pages)
+    assert "PRODUCCI" in extracted
+    assert extracted.count("Peso total") == len(report.shifts), "Cada sección PRODUCCIÓN tiene Peso total; insumos usan UM"
+    assert extracted.count("Cantidad total UM") >= len(report.shifts) + 2, "Fibra por turno y P1-32/P1-31 tienen Cantidad total UM"
+    assert "2 UN" in extracted, "Las unidades de insumo deben mostrarse junto a su cantidad"
