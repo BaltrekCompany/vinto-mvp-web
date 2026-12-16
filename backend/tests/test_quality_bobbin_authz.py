@@ -50,12 +50,23 @@ def setUpModule():
     # materialize the approved official catalogue in this isolated P1-32 template.
     from app.ephemeral_db import connect
     with connect(STATE["template"]) as connection:
-        migration = BACKEND / "migrations/0038_p132_official_chemical_master.sql"
-        connection.execute(migration.read_text(encoding="utf-8"))
+        # The disposable PG17 template imports reference data after schema
+        # migrations. Materialize both additive masters AFTER that import, as
+        # the production-like migration test does. Never run against the VPS.
+        for filename in ("0038_p132_official_chemical_master.sql",
+                         "0040_p132_recipe_material_master.sql"):
+            migration = BACKEND / "migrations" / filename
+            connection.execute(migration.read_text(encoding="utf-8"), prepare=False)
         assert connection.execute("SELECT count(*) FROM vinto_master.article a "
             "JOIN vinto_master.article_version v ON v.article_id=a.id "
             "JOIN vinto_master.material_class cls ON cls.id=v.material_class_id "
             "WHERE cls.code='QUIMICOS'").fetchone()[0] == 51
+        from app.p111_recipe_policy import recipe_codes
+        required = {code for codes in recipe_codes().values() for code in codes}
+        found = {row[0] for row in connection.execute(
+            "SELECT code FROM vinto_master.article WHERE active AND is_material AND code=ANY(%s)",
+            (list(required),)).fetchall()}
+        assert required <= found, "P1-32 test fixture incomplete after 0038/0040"
     f3.STATE["template"] = STATE["template"]
 
 
