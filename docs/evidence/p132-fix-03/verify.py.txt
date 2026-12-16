@@ -1,0 +1,119 @@
+import sys, os, io, json, uuid, secrets, urllib.request, urllib.error
+sys.path[:0]=[os.getcwd(), os.getcwd()+'/tests', '/tmp/pp']
+import psycopg, pypdf
+MODE=sys.argv[1]; B='http://127.0.0.1:8100'
+env=dict(l.strip().split('=',1) for l in open('/opt/vinto-mvp-web/shared/backend.env'))
+ROOT=env['DATABASE_URL'].replace('vinto_app:','vinto_mvp_root:')
+db=psycopg.connect(ROOT, autocommit=True)
+R=[]
+def check(n,c,i=''): R.append(bool(c)); print(('PASS ' if c else 'FAIL ')+n, '' if c and not i else i)
+def call(m,p,body=None,cookie=None,base=B):
+    h={'Origin':'https://vinto-mvp.baltrekservices.com'}
+    if cookie: h['Cookie']=cookie
+    d=None
+    if body is not None: d=json.dumps(body).encode(); h['Content-Type']='application/json'
+    try:
+        r=urllib.request.urlopen(urllib.request.Request(base+p,data=d,headers=h,method=m),timeout=30); s,raw,hd=r.status,r.read(),r.headers
+    except urllib.error.HTTPError as e: s,raw,hd=e.code,e.read(),e.headers
+    try: js=json.loads(raw)
+    except Exception: js=None
+    return s,js,raw,hd
+F='/tmp/state.json'
+def login(U,k):
+    s,js,raw,hd=call('POST','/api/auth/login',{'username':U[k]['u'],'password':U[k]['p']}); assert s==200,(s,raw); return hd['Set-Cookie'].split(';')[0]
+def bobbins(machine):
+    return [(str(r[0]),r[1]) for r in db.execute("""SELECT b.id,a.code FROM vinto_txn.bobbin b JOIN vinto_txn.capture c ON c.id=b.source_capture_id JOIN vinto_master.machine m ON m.id=b.machine_id
+      JOIN vinto_txn.assignment s ON s.id=c.assignment_id JOIN vinto_txn.work_order_line l ON l.id=s.work_order_line_id JOIN vinto_master.article_version av ON av.id=l.article_version_id
+      JOIN vinto_master.article a ON a.id=av.article_id JOIN vinto_txn.work_order_version wv ON wv.id=l.work_order_version_id JOIN vinto_txn.work_order wo ON wo.id=wv.work_order_id
+      WHERE m.code=%s AND b.rewind_child_position IS NULL AND wo.qa_retired IS FALSE ORDER BY c.operating_date DESC, b.id""",(machine,))]
+def key(bid): return db.execute("SELECT c.operating_date::text,c.shift_schedule_id::text,a.code FROM vinto_txn.bobbin b JOIN vinto_txn.capture c ON c.id=b.source_capture_id JOIN vinto_txn.assignment s ON s.id=c.assignment_id JOIN vinto_txn.work_order_line l ON l.id=s.work_order_line_id JOIN vinto_master.article_version av ON av.id=l.article_version_id JOIN vinto_master.article a ON a.id=av.article_id WHERE b.id=%s",(bid,)).fetchone()
+def body(bid,cookie,machine,form_qty='10.000'):
+    it=next(x for x in call('GET',f'/api/quality/chemicals?machine_code={machine}&bobbin_id={bid}',cookie=cookie)[1]['items'] if x['unit']=='KG')
+    return {'capture_id':str(uuid.uuid4()),'form_code':'VINTO-P1-32','device_key':str(uuid.uuid4()),'values':{'_groups':{'quimicos':[{'quimico_id':it['id'],'codigo_de_insumo':it['code'],'insumo_quimico':it['name'],'unidad_medida':it['unit'],'consumo_turno_um':form_qty}]}}}
+def post(bid,b,cookie): return call('POST',f'/api/quality/bobbins/{bid}/captures',b,cookie=cookie)
+def counts():
+    return list(db.execute("""SELECT (SELECT count(*) FROM vinto_txn.capture c JOIN vinto_config.form_version v ON v.id=c.form_version_id JOIN vinto_config.form f ON f.id=v.form_id WHERE f.code='VINTO-P1-32'),
+      (SELECT count(*) FROM vinto_txn.capture_detail d JOIN vinto_txn.capture c ON c.id=d.capture_id JOIN vinto_config.form_version v ON v.id=c.form_version_id JOIN vinto_config.form f ON f.id=v.form_id WHERE f.code='VINTO-P1-32'),
+      (SELECT md5(coalesce(string_agg(g::text,',' ORDER BY g.id),'')) FROM vinto_master.user_machine_form_grant g),
+      (SELECT md5(string_agg(version::text||filename||checksum,',' ORDER BY version)) FROM vinto_meta.schema_migration)""").fetchone())
+def reads(U,cookies,state):
+    out={}
+    urls=['/api/reports/tubetes-used','/api/admin/catalog','/api/admin/catalog/forms','/api/work-orders','/api/bobbins','/api/quality/bobbins','/api/forms','/api/assignments/active']
+    urls+=[f'/api/reports/bobinas-production?date={d}&machine={m}' for d,m in state['days']]
+    urls+=[f"/api/quality/bobbins/{c['bid']}/captures" for c in state['caps']]
+    for role in ('jef','q1','data','op'):
+        for u in urls:
+            s,js,_,_=call('GET',u,cookie=cookies[role])
+            if isinstance(js,dict): js.pop('generated_at',None)
+            out[role+' '+u]=[s,js]
+    return out
+if MODE=='capture':
+    from app.auth.service import create_user
+    from app.auth.machine_form_grants import grant_machine_form
+    c=psycopg.connect(env['DATABASE_URL'],autocommit=True); U={}
+    for k,pr in [('data','DATA_BALTREK'),('q1','CALIDAD'),('nogrant','CALIDAD'),('jef','JEFATURA'),('op','OPERACION'),('sup','SUPERVISION')]:
+        pw='reh-'+secrets.token_hex(12); n=f'sb.{k}.{secrets.token_hex(3)}'
+        u=create_user(c,username=n,display_name='SB '+k,profile_code=pr,password=pw,sectors=('BOBINAS',)); U[k]={'u':n,'p':pw,'id':str(u.user_id)}
+    for m in ('MP1','MP3'): grant_machine_form(c,user_id=U['q1']['id'],machine_code=m,form_code='VINTO-P1-32',actor_id=U['data']['id'])
+    cookies={k:login(U,k) for k in U}; caps=[]; days=[]
+    for m in ('MP1','MP3'):
+        bid,prod=bobbins(m)[0]; b=body(bid,cookies['q1'],m); s,js,raw,_=post(bid,b,cookies['q1'])
+        check(f'candidate stores v2 capture {m} {prod}', s==201 and js['capture']['form']['version_number']==2, '' if s==201 else raw[:200])
+        caps.append({'bid':bid,'body':b,'m':m,'key':key(bid)}); days.append([key(bid)[0],m])
+    state={'U':U,'caps':caps,'days':days}; state['counts']=counts(); state['reads']=reads(U,cookies,state)
+    json.dump(state,open(F,'w'))
+elif MODE=='snapshot':
+    st=json.load(open(F)); st['counts']=counts(); st['reads']=reads(st['U'],{k:login(st['U'],k) for k in st['U']},st); json.dump(st,open(F,'w')); check('snapshot under candidate',True)
+else:
+    st=json.load(open(F)); U=st['U']; cookies={k:login(U,k) for k in U}; caps=st['caps']
+    used={c['bid'] for c in caps}; usedk={tuple(c['key']) for c in caps}
+    free=next(b for b,_ in bobbins('MP1') if b not in used and tuple(key(b)) not in usedk)
+    check('health', call('GET','/health')[0]==200 and call('GET','/api/health')[0]==200)
+    check('frontend 200', call('GET','/',base='http://127.0.0.1:3100')[0]==200)
+    before=counts()
+    for c in caps:
+        s,js,_,_=call('GET',f"/api/quality/bobbins/{c['bid']}/captures",cookie=cookies['q1'])
+        check(f"history v2 {c['m']}", s==200 and any(x['id']==c['body']['capture_id'] and x['form']['version_number']==2 for x in js))
+        s,js,raw,_=post(c['bid'],c['body'],cookies['q1']); check(f"replay of stored capture 200 {c['m']}", s==200 and js['already_submitted'], '' if s==200 else (s,raw[:200]))
+        ch=json.loads(json.dumps(c['body'])); ch['values']['_groups']['quimicos'][0]['consumo_turno_um']='11.000'
+        check(f"same id other values 409 {c['m']}", post(c['bid'],ch,cookies['q1'])[0]==409)
+        d=c['key'][0]
+        s,js,_,_=call('GET',f"/api/reports/bobinas-production?date={d}&machine={c['m']}",cookie=cookies['jef'])
+        rows=[(r['code'],r['quantity'],r['unit']) for sh in js['shifts'] for r in sh['recipe_materials']] if s==200 else []
+        check(f"report has consumption {c['m']} {d}", any(q=='10.000' for _,q,_ in rows), rows)
+        s,_,raw,_=call('GET',f"/api/reports/bobinas-production/pdf?date={d}&machine={c['m']}",cookie=cookies['jef'])
+        t='\n'.join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(raw)).pages) if s==200 else ''
+        check(f"PDF {c['m']}: P1-32 section, 'Peso total' only in production", 'CONSUMO REGISTRADO P1-32' in t and t.count('Peso total')==1 and 'Cantidad total UM' in t)
+    check('no grant: GET catalog 403', call('GET',f'/api/quality/chemicals?machine_code=MP1&bobbin_id={free}',cookie=cookies['nogrant'])[0]==403)
+    check('no grant: POST 403', post(free,{**caps[0]['body'],'capture_id':str(uuid.uuid4())},cookies['nogrant'])[0]==403)
+    check('anonymous 401', call('GET',f'/api/quality/chemicals?machine_code=MP1&bobbin_id={free}')[0]==401)
+    if MODE=='recovery':
+        s,js,raw,_=post(free,{**caps[0]['body'],'capture_id':str(uuid.uuid4())},cookies['q1'])
+        check('new P1-32 write refused (suspended)', s==422 and 'suspendido' in js['detail'], (s,raw[:160]))
+        check('catalog suspended 503', call('GET',f'/api/quality/chemicals?machine_code=MP1&bobbin_id={free}',cookie=cookies['q1'])[0]==503)
+        check('catalog creation refused 503', call('POST','/api/quality/chemicals',{'machine_code':'MP1','name':'Prueba'},cookie=cookies['q1'])[0]==503)
+        check('captures, details, grants, ledger unchanged', counts()==before==st['counts'])
+        now=reads(U,cookies,st); diff=[k for k in now if now[k]!=st['reads'][k]]
+        codes=sorted({v[0] for v in now.values()})
+        for k in diff: print('  DIFF', k, now[k][0], st['reads'][k][0])
+        print(f'  reads compared with candidate: {len(now)}, statuses {codes}, differences {len(diff)}')
+        check('reads identical except P1-32 admin assignability', all('/api/admin/catalog' in k for k in diff))
+        # another module still writes: work order -> assignment -> bobbin (production)
+        from test_assignments_api import order_body
+        from test_f3_bobbins_api import VALUES
+        n0=db.execute('SELECT count(*) FROM vinto_txn.bobbin').fetchone()[0]
+        act=db.execute("""SELECT s.id::text, wv.work_order_id::text, l.line_code, l.article_version_id::text FROM vinto_txn.assignment s JOIN vinto_master.machine m ON m.id=s.machine_id
+            JOIN vinto_txn.work_order_line l ON l.id=s.work_order_line_id JOIN vinto_txn.work_order_version wv ON wv.id=l.work_order_version_id
+            WHERE m.code='MP1' AND s.finished_at IS NULL ORDER BY s.created_at DESC LIMIT 1""").fetchone()
+        if act is None:
+            o=call('POST','/api/work-orders',order_body('MP1'),cookie=cookies['jef']); p=call('POST',f"/api/work-orders/{o[1]['id']}/publish",cookie=cookies['jef'])
+            a=call('POST','/api/assignments/activate',{'work_order_id':o[1]['id'],'baseline_line_id':p[1]['baseline']['lines'][0]['id']},cookie=cookies['sup'])
+            act=(a[1]['assignment']['id'],o[1]['id'],p[1]['baseline']['lines'][0].get('line_code','L1'),None)
+        sl=call('POST',f"/api/work-orders/{act[1]}/lines/{act[2]}/start",{'assignment_id':act[0]},cookie=cookies['sup'])
+        print('  line start',sl[0], sl[2][:160] if sl[0]!=200 else '')
+        bb=call('POST','/api/bobbins',{'capture_id':str(uuid.uuid4()),'assignment_id':act[0],'device_key':str(uuid.uuid4()),'values':dict(VALUES)},cookie=cookies['op'])
+        check('production module still writes (line start + bobbin)', bb[0]==201 and db.execute('SELECT count(*) FROM vinto_txn.bobbin').fetchone()[0]==n0+1, bb[2][:200] if bb[0]!=201 else '')
+    else:
+        s,_,raw,_=post(free,body(free,cookies['q1'],'MP1','2.000'),cookies['q1']); check('candidate restored: new v2 write 201', s==201, '' if s==201 else raw[:200])
+        check('candidate restored: per-shift rule still enforced', post(caps[0]['bid'],{**caps[0]['body'],'capture_id':str(uuid.uuid4())},cookies['q1'])[0] in (409,422))
+print('SUMMARY',sum(R),'/',len(R))

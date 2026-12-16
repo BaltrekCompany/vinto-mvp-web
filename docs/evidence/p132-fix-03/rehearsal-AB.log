@@ -1,0 +1,175 @@
+===== A. baseline c994c49c642fbada6cc1ff0c19cd3d63cb7ce597
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+Note: switching to '10b4486039e1bc8f8a2ed2463b64d0f081da602e'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Checkout de c994c49c642fbada6cc1ff0c19cd3d63cb7ce597 confirmado en /opt/vinto-mvp-web/releases/c994c49c642fbada6cc1ff0c19cd3d63cb7ce597 (origin verificado, commit autorizado explícitamente).
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: python3.12 -m pip install --upgrade pip
+Artefacto frontend instalado y verificado para c994c49c642fbada6cc1ff0c19cd3d63cb7ce597 (commit y checksum coinciden con el manifiesto: 63394a83be5ad984747cdd0a2170cb5dccb82eab682bf54f6982890f4139715d; contenido del tar validado entrada por entrada antes de extraer).
+{"blockers": [], "d2_e1_sql_guard_enabled": true, "d2_handoff_table_installed": true, "d2_migrations_verified": {"0019_work_order_line_reprogram_handoff.sql": true, "0020_e2d2_supervisor_reservation.sql": true, "0021_e2d2_publish_reassign.sql": true, "0022_e2d2_operator_receipt_and_e1_barrier.sql": true}, "handoffs_by_state": {"acknowledged": 2, "cancelled": 0, "pending": 0, "published": 0, "reassigned": 0}, "note": "This is a necessary technical gate, NOT functional QA approval", "open_handoff_count": 0, "operation": "rollback", "safe_to_disable_or_rollback": true, "technical_preflight_clear": true}
+D2_OPS_GATE_ACTIVATE=PASS
+'current' -> /opt/vinto-mvp-web/releases/c994c49c642fbada6cc1ff0c19cd3d63cb7ce597.
+[sandbox systemctl] restart vinto-mvp-backend.service vinto-mvp-frontend.service
+Servicios reiniciados con c994c49c642fbada6cc1ff0c19cd3d63cb7ce597. Verificando healthcheck...
+Healthcheck OK tras activar c994c49c642fbada6cc1ff0c19cd3d63cb7ce597.
+backend /health: OK
+backend /api/health (database): OK
+frontend OK (127.0.0.1:3100)
+===== B. candidate 10b4486039e1bc8f8a2ed2463b64d0f081da602e
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint:
+hint: 	git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint: 	git branch -m <name>
+Note: switching to '10b4486039e1bc8f8a2ed2463b64d0f081da602e'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+Checkout de 10b4486039e1bc8f8a2ed2463b64d0f081da602e confirmado en /opt/vinto-mvp-web/releases/10b4486039e1bc8f8a2ed2463b64d0f081da602e (origin verificado, commit autorizado explícitamente).
+Referencia a la versión anterior guardada (no se activa todavía).
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: python3.12 -m pip install --upgrade pip
+Artefacto frontend instalado y verificado para 10b4486039e1bc8f8a2ed2463b64d0f081da602e (commit y checksum coinciden con el manifiesto: 74c839e4e58a7f3725dfec9acb4c9b6900ff8f6413cf9c5e54062c8aa0877bf9; contenido del tar validado entrada por entrada antes de extraer).
+0001_initial_schema.sql: aplicada
+0002_auth.sql: aplicada
+0003_capture_revision_semantics.sql: aplicada
+0004_bobbin_production.sql: aplicada
+0005_quality_capture_bobbin.sql: aplicada
+0006_user_sector_grants.sql: aplicada
+0007_user_machine_form_grants.sql: aplicada
+0008_user_machine_form_grant_integrity.sql: aplicada
+0009_user_machine_form_grant_revocation_actor.sql: aplicada
+0010_work_order_line_machine.sql: aplicada
+0011_assignment_same_work_order_lines.sql: aplicada
+0012_assignment_single_mode_guard.sql: aplicada
+0013_work_order_line_execution.sql: aplicada
+0014_work_order_archive.sql: aplicada
+0015_qa_legacy_retirement.sql: aplicada
+0016_work_order_reprogramming.sql: aplicada
+0017_work_order_revision_receipts.sql: aplicada
+0018_supervision_revision_receipts.sql: aplicada
+0019_work_order_line_reprogram_handoff.sql: aplicada
+0020_e2d2_supervisor_reservation.sql: aplicada
+0021_e2d2_publish_reassign.sql: aplicada
+0022_e2d2_operator_receipt_and_e1_barrier.sql: aplicada
+0023_quality_release_decision.sql: aplicada
+0024_user_one_profile.sql: aplicada
+0025_credential_username_immutable.sql: aplicada
+0026_rewinding_child_quality.sql: aplicada
+0027_conversion_pallet.sql: aplicada
+0028_conversion_pallet_grants.sql: aplicada
+0029_p107_rewinding_mother_identity.sql: aplicada
+0030_p107_mother_quality_forms.sql: aplicada
+0031_p113_napkin_pallet_weights.sql: aplicada
+0032_rewinding_export_backend.sql: aplicada
+0033_offline_conversion_review.sql: aplicada
+0034_offline_rebobinado_review.sql: aplicada
+0035_rebobinado_p110_review.sql: aplicada
+0036_offline_bobinas_review.sql: aplicada
+0037_quality_chemical_catalog.sql: aplicada
+0038_p132_official_chemical_master.sql: pendiente
+0039_p132_recipe_units_v2.sql: pendiente
+0040_p132_recipe_material_master.sql: pendiente
+Migraciones pendientes para este release: 3.
+Siguiente paso (con autorización): CONFIRM=yes AUTHORIZED_COMMIT=10b4486039e1bc8f8a2ed2463b64d0f081da602e bash deploy.sh migrate-release 10b4486039e1bc8f8a2ed2463b64d0f081da602e
+rc=2
+0001_initial_schema.sql: aplicada
+0002_auth.sql: aplicada
+0003_capture_revision_semantics.sql: aplicada
+0004_bobbin_production.sql: aplicada
+0005_quality_capture_bobbin.sql: aplicada
+0006_user_sector_grants.sql: aplicada
+0007_user_machine_form_grants.sql: aplicada
+0008_user_machine_form_grant_integrity.sql: aplicada
+0009_user_machine_form_grant_revocation_actor.sql: aplicada
+0010_work_order_line_machine.sql: aplicada
+0011_assignment_same_work_order_lines.sql: aplicada
+0012_assignment_single_mode_guard.sql: aplicada
+0013_work_order_line_execution.sql: aplicada
+0014_work_order_archive.sql: aplicada
+0015_qa_legacy_retirement.sql: aplicada
+0016_work_order_reprogramming.sql: aplicada
+0017_work_order_revision_receipts.sql: aplicada
+0018_supervision_revision_receipts.sql: aplicada
+0019_work_order_line_reprogram_handoff.sql: aplicada
+0020_e2d2_supervisor_reservation.sql: aplicada
+0021_e2d2_publish_reassign.sql: aplicada
+0022_e2d2_operator_receipt_and_e1_barrier.sql: aplicada
+0023_quality_release_decision.sql: aplicada
+0024_user_one_profile.sql: aplicada
+0025_credential_username_immutable.sql: aplicada
+0026_rewinding_child_quality.sql: aplicada
+0027_conversion_pallet.sql: aplicada
+0028_conversion_pallet_grants.sql: aplicada
+0029_p107_rewinding_mother_identity.sql: aplicada
+0030_p107_mother_quality_forms.sql: aplicada
+0031_p113_napkin_pallet_weights.sql: aplicada
+0032_rewinding_export_backend.sql: aplicada
+0033_offline_conversion_review.sql: aplicada
+0034_offline_rebobinado_review.sql: aplicada
+0035_rebobinado_p110_review.sql: aplicada
+0036_offline_bobinas_review.sql: aplicada
+0037_quality_chemical_catalog.sql: aplicada
+0038_p132_official_chemical_master.sql: pendiente
+0039_p132_recipe_units_v2.sql: pendiente
+0040_p132_recipe_material_master.sql: pendiente
+Migraciones pendientes para este release: 3.
+Aplicando las migraciones pendientes de 10b4486039e1bc8f8a2ed2463b64d0f081da602e (cada una en su propia transacción; migrate.py usa un candado advisory contra ejecuciones concurrentes)...
+Aplicada: 0038_p132_official_chemical_master.sql
+Aplicada: 0039_p132_recipe_units_v2.sql
+Aplicada: 0040_p132_recipe_material_master.sql
+OK: el esquema es suficiente para 10b4486039e1bc8f8a2ed2463b64d0f081da602e. 'current' sigue en /opt/vinto-mvp-web/releases/c994c49c642fbada6cc1ff0c19cd3d63cb7ce597; no se reinició ningún servicio ni se activó nada.
+Siguiente paso: bash deploy.sh preflight-startup && CONFIRM=yes bash deploy.sh activate 10b4486039e1bc8f8a2ed2463b64d0f081da602e
+{"blockers": [], "d2_e1_sql_guard_enabled": true, "d2_handoff_table_installed": true, "d2_migrations_verified": {"0019_work_order_line_reprogram_handoff.sql": true, "0020_e2d2_supervisor_reservation.sql": true, "0021_e2d2_publish_reassign.sql": true, "0022_e2d2_operator_receipt_and_e1_barrier.sql": true}, "handoffs_by_state": {"acknowledged": 2, "cancelled": 0, "pending": 0, "published": 0, "reassigned": 0}, "note": "This is a necessary technical gate, NOT functional QA approval", "open_handoff_count": 0, "operation": "rollback", "safe_to_disable_or_rollback": true, "technical_preflight_clear": true}
+D2_OPS_GATE_ACTIVATE=PASS
+'current' -> /opt/vinto-mvp-web/releases/10b4486039e1bc8f8a2ed2463b64d0f081da602e.
+[sandbox systemctl] restart vinto-mvp-backend.service vinto-mvp-frontend.service
+Servicios reiniciados con 10b4486039e1bc8f8a2ed2463b64d0f081da602e. Verificando healthcheck...
+Healthcheck OK tras activar 10b4486039e1bc8f8a2ed2463b64d0f081da602e.
+backend /health: OK
+backend /api/health (database): OK
+frontend OK (127.0.0.1:3100)

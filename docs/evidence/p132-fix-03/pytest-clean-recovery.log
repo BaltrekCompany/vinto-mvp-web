@@ -1,0 +1,528 @@
+...................................F................................ [ 41%]
+..................F.FFF.F...FF.FFF.F......F.......................... [ 84%]
+.........................                                                [100%]
+=================================== FAILURES ===================================
+_ CountSemanticsTests.test_sectors_are_counted_separately_and_quality_is_filtered_by_sector _
+
+self = <test_capture_count_authorization.CountSemanticsTests testMethod=test_sectors_are_counted_separately_and_quality_is_filtered_by_sector>
+
+    async def test_sectors_are_counted_separately_and_quality_is_filtered_by_sector(self):
+        with patch.object(sectors, "_OPERATIONAL", BOTH):
+            bob = {p: await self.cookie(p) for p in ("JEFATURA", "SUPERVISION", "OPERACION", "CALIDAD")}
+            reb = {p: (await self.new_user(p, FUTURE_SECTOR))[1] for p in ("JEFATURA", "SUPERVISION", "OPERACION", "CALIDAD")}
+            await self.chain(bob["JEFATURA"], bob["SUPERVISION"], bob["OPERACION"], bob["CALIDAD"])
+            await self.chain(reb["JEFATURA"], reb["SUPERVISION"], reb["OPERACION"], reb["CALIDAD"], machine=FUTURE_MACHINE)
+            bob_total, reb_total = self.expected(["BOBINAS"]), self.expected([FUTURE_SECTOR])
+            bob_quality, reb_quality = self.expected(["BOBINAS"], "quality"), self.expected([FUTURE_SECTOR], "quality")
+            self.assertGreater(reb_total, 0)
+            self.assertGreater(reb_quality, 0)
+            only_bob = await self.counts_of(bob["CALIDAD"])
+            only_reb = await self.counts_of(reb["CALIDAD"])
+            self.assertEqual(only_bob, {"Bobinas": bob_total, "Rebobinado": 0, "Conversión": 0, "Calidad": bob_quality})
+>           self.assertEqual(only_reb, {"Bobinas": 0, "Rebobinado": reb_total, "Conversión": 0, "Calidad": reb_quality})
+E           AssertionError: {'Bobinas': 0, 'Rebobinado': 0, 'Conversión': 0, 'Calidad': 1} != {'Bobinas': 0, 'Rebobinado': 3, 'Conversión': 0, 'Calidad': 1}
+E           - {'Bobinas': 0, 'Calidad': 1, 'Conversión': 0, 'Rebobinado': 0}
+E           ?                                                             ^
+E           
+E           + {'Bobinas': 0, 'Calidad': 1, 'Conversión': 0, 'Rebobinado': 3}
+E           ?                                                             ^
+
+tests/test_capture_count_authorization.py:153: AssertionError
+------------------------------ Captured log call -------------------------------
+WARNING  asyncio:base_events.py:1982 Executing <Task pending name='Task-57' coro=<CountSemanticsTests.test_sectors_are_counted_separately_and_quality_is_filtered_by_sector() running at /home/ubuntu/vinto-p132-recovery/src/backend/tests/test_capture_count_authorization.py:143> cb=[_run_until_complete_cb() at /usr/lib/python3.12/asyncio/base_events.py:182] created at /usr/lib/python3.12/asyncio/runners.py:100> took 0.102 seconds
+WARNING  asyncio:base_events.py:1982 Executing <Task pending name='Task-57' coro=<CountSemanticsTests.test_sectors_are_counted_separately_and_quality_is_filtered_by_sector() running at /home/ubuntu/vinto-p132-recovery/src/backend/tests/test_capture_count_authorization.py:143> cb=[_run_until_complete_cb() at /usr/lib/python3.12/asyncio/base_events.py:182, <1 more>, WorkerThread.stop()] created at /usr/lib/python3.12/asyncio/runners.py:100> took 0.101 seconds
+______________ RealConnectionTests.test_dev_database_is_rejected _______________
+
+self = <test_db_guard.RealConnectionTests testMethod=test_dev_database_is_rejected>
+
+    def test_dev_database_is_rejected(self):
+        self.assertIsNotNone(settings.database_url, "DATABASE_URL requerida para esta prueba")
+        with self.assertRaises(UnsafeDatabaseError):
+>           connect_test_database(settings.database_url.get_secret_value(), connect_timeout=3)
+
+tests/test_db_guard.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+app/db_guard.py:76: in connect_test_database
+    connection = psycopg.connect(url, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    @classmethod
+    def connect(
+        cls,
+        conninfo: str = "",
+        *,
+        autocommit: bool = False,
+        prepare_threshold: int | None = 5,
+        context: AdaptContext | None = None,
+        row_factory: RowFactory[Row] | None = None,
+        cursor_factory: type[Cursor[Row]] | None = None,
+        **kwargs: ConnParam,
+    ) -> Self:
+        """
+        Connect to a database server and return a new `Connection` instance.
+        """
+    
+        params = cls._get_connection_params(conninfo, **kwargs)
+        timeout = timeout_from_conninfo(params)
+        rv = None
+        attempts = conninfo_attempts(params)
+        conn_errors: list[tuple[e.Error, str]] = []
+        for attempt in attempts:
+            tdescr = (attempt.get("host"), attempt.get("port"), attempt.get("hostaddr"))
+            descr = "host: %r, port: %r, hostaddr: %r" % tdescr
+            logger.debug("connection attempt: %s", descr)
+            try:
+                conninfo = make_conninfo("", **attempt)
+                gen = cls._connect_gen(conninfo)
+                rv = waiting.wait_conn(gen, interval=_WAIT_INTERVAL, timeout=timeout)
+            except e._WaitTimeout:
+                tex = e.ConnectionTimeout("connection timeout expired")
+                logger.debug("connection failed: %s: %s", descr, str(tex))
+                conn_errors.append((tex, descr))
+            except e.Error as ex:
+                logger.debug("connection failed: %s: %s", descr, str(ex))
+                conn_errors.append((ex, descr))
+            except e._NO_TRACEBACK as ex:
+                raise ex.with_traceback(None)
+            else:
+                logger.debug("connection succeeded: %s", descr)
+                break
+    
+        if not rv:
+            last_ex = conn_errors[-1][0]
+            if len(conn_errors) == 1:
+>               raise last_ex.with_traceback(None)
+E               psycopg.OperationalError: connection failed: connection to server at "127.0.0.1", port 32769 failed: FATAL:  database "vinto_ci_unused" does not exist
+
+/tmp/claude-1000/-home-ubuntu/6a8eff95-a845-4bc1-b12b-642af7457292/scratchpad/p132rel/venv/lib/python3.12/site-packages/psycopg/connection.py:126: OperationalError
+____ RealConnectionTests.test_name_inside_connection_string_is_not_trusted _____
+
+self = <test_db_guard.RealConnectionTests testMethod=test_name_inside_connection_string_is_not_trusted>
+
+    def test_name_inside_connection_string_is_not_trusted(self):
+        # La cadena "dice" _test, pero PostgreSQL responde con la base real.
+        disguised = make_conninfo(settings.database_url.get_secret_value(), application_name="vinto_test")
+        with self.assertRaises(UnsafeDatabaseError):
+>           connect_test_database(disguised, connect_timeout=3)
+
+tests/test_db_guard.py:55: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+app/db_guard.py:76: in connect_test_database
+    connection = psycopg.connect(url, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    @classmethod
+    def connect(
+        cls,
+        conninfo: str = "",
+        *,
+        autocommit: bool = False,
+        prepare_threshold: int | None = 5,
+        context: AdaptContext | None = None,
+        row_factory: RowFactory[Row] | None = None,
+        cursor_factory: type[Cursor[Row]] | None = None,
+        **kwargs: ConnParam,
+    ) -> Self:
+        """
+        Connect to a database server and return a new `Connection` instance.
+        """
+    
+        params = cls._get_connection_params(conninfo, **kwargs)
+        timeout = timeout_from_conninfo(params)
+        rv = None
+        attempts = conninfo_attempts(params)
+        conn_errors: list[tuple[e.Error, str]] = []
+        for attempt in attempts:
+            tdescr = (attempt.get("host"), attempt.get("port"), attempt.get("hostaddr"))
+            descr = "host: %r, port: %r, hostaddr: %r" % tdescr
+            logger.debug("connection attempt: %s", descr)
+            try:
+                conninfo = make_conninfo("", **attempt)
+                gen = cls._connect_gen(conninfo)
+                rv = waiting.wait_conn(gen, interval=_WAIT_INTERVAL, timeout=timeout)
+            except e._WaitTimeout:
+                tex = e.ConnectionTimeout("connection timeout expired")
+                logger.debug("connection failed: %s: %s", descr, str(tex))
+                conn_errors.append((tex, descr))
+            except e.Error as ex:
+                logger.debug("connection failed: %s: %s", descr, str(ex))
+                conn_errors.append((ex, descr))
+            except e._NO_TRACEBACK as ex:
+                raise ex.with_traceback(None)
+            else:
+                logger.debug("connection succeeded: %s", descr)
+                break
+    
+        if not rv:
+            last_ex = conn_errors[-1][0]
+            if len(conn_errors) == 1:
+>               raise last_ex.with_traceback(None)
+E               psycopg.OperationalError: connection failed: connection to server at "127.0.0.1", port 32769 failed: FATAL:  database "vinto_ci_unused" does not exist
+
+/tmp/claude-1000/-home-ubuntu/6a8eff95-a845-4bc1-b12b-642af7457292/scratchpad/p132rel/venv/lib/python3.12/site-packages/psycopg/connection.py:126: OperationalError
+_ CheckAndMigrateTests.test_a_failing_migration_rolls_back_only_itself_and_the_command_is_repeatable_after_the_fix _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_a_failing_migration_rolls_back_only_itself_and_the_command_is_repeatable_after_the_fix>
+
+    def test_a_failing_migration_rolls_back_only_itself_and_the_command_is_repeatable_after_the_fix(self):
+        bad = "CREATE TABLE vinto_txn.prc_probe (id integer);\nSELECT 1/0;\n"
+        self.make_release(NEW_SHA, REAL, extra={PROBE_NAME: bad})
+        self.migrate_database_to(9)
+        failed = self.run_phase("migrate-release", NEW_SHA, authorized=NEW_SHA)
+        self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+>       self.assertIn("la migración en curso se revirtió entera", failed.stderr)
+E       AssertionError: 'la migración en curso se revirtió entera' not found in 'FALLA: no se pudo verificar el historial de migraciones con el código de /tmp/prc-zwhp53j1/app-h5d6kx7d/releases/000000000000000000000000000000000000000b (migrate.py --status):\nTraceback (most recent call last):\n  File "/tmp/prc-zwhp53j1/app-h5d6kx7d/releases/000000000000000000000000000000000000000b/backend/migrate.py", line 9, in <module>\n    import psycopg\nModuleNotFoundError: No module named \'psycopg\'\nCausas posibles: migración aplicada con checksum distinto o ausente de este release (¿es un release MÁS VIEJO que la base? para volver atrás usar \'rollback.sh version <sha>\'), base inaccesible o rol sin permiso. No se modificó nada.\nDetenido: no se aplicó nada.\n'
+
+tests/test_deploy_release_migrations.py:223: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+_ CheckAndMigrateTests.test_a_modified_migration_is_detected_and_nothing_is_applied _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_a_modified_migration_is_detected_and_nothing_is_applied>
+
+    def test_a_modified_migration_is_detected_and_nothing_is_applied(self):
+        self.make_release(NEW_SHA, REAL)
+        self.migrate_database_to(9)
+        self.connection.execute("UPDATE vinto_meta.schema_migration SET checksum = %s WHERE version = 5", ("f" * 64,))
+        check = self.run_phase("check-release", NEW_SHA, confirm=False)
+        done = self.run_phase("migrate-release", NEW_SHA, authorized=NEW_SHA)
+        for result in (check, done):
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+>           self.assertIn("modificada", result.stdout + result.stderr)
+E           AssertionError: 'modificada' not found in 'FALLA: no se pudo verificar el historial de migraciones con el código de /tmp/prc-zwhp53j1/app-wh6odtx2/releases/000000000000000000000000000000000000000b (migrate.py --status):\nTraceback (most recent call last):\n  File "/tmp/prc-zwhp53j1/app-wh6odtx2/releases/000000000000000000000000000000000000000b/backend/migrate.py", line 9, in <module>\n    import psycopg\nModuleNotFoundError: No module named \'psycopg\'\nCausas posibles: migración aplicada con checksum distinto o ausente de este release (¿es un release MÁS VIEJO que la base? para volver atrás usar \'rollback.sh version <sha>\'), base inaccesible o rol sin permiso. No se modificó nada.\n'
+
+tests/test_deploy_release_migrations.py:202: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+_ CheckAndMigrateTests.test_a_successful_migration_leaves_current_untouched_and_restarts_nothing _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_a_successful_migration_leaves_current_untouched_and_restarts_nothing>
+
+    def test_a_successful_migration_leaves_current_untouched_and_restarts_nothing(self):
+        self.make_release(NEW_SHA, REAL)
+        self.migrate_database_to(9)
+        done = self.run_phase("migrate-release", NEW_SHA, authorized=NEW_SHA)
+>       self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+E       AssertionError: 1 != 0 : FALLA: no se pudo verificar el historial de migraciones con el código de /tmp/prc-zwhp53j1/app-zrn36uip/releases/000000000000000000000000000000000000000b (migrate.py --status):
+E       Traceback (most recent call last):
+E         File "/tmp/prc-zwhp53j1/app-zrn36uip/releases/000000000000000000000000000000000000000b/backend/migrate.py", line 9, in <module>
+E           import psycopg
+E       ModuleNotFoundError: No module named 'psycopg'
+E       Causas posibles: migración aplicada con checksum distinto o ausente de este release (¿es un release MÁS VIEJO que la base? para volver atrás usar 'rollback.sh version <sha>'), base inaccesible o rol sin permiso. No se modificó nada.
+E       Detenido: no se aplicó nada.
+
+tests/test_deploy_release_migrations.py:173: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+_ CheckAndMigrateTests.test_an_up_to_date_database_is_reported_and_nothing_is_applied _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_an_up_to_date_database_is_reported_and_nothing_is_applied>
+
+    def test_an_up_to_date_database_is_reported_and_nothing_is_applied(self):
+        self.make_release(NEW_SHA, REAL)
+        self.migrate_database_to(NEW_COUNT)
+        before = self.connection.execute("SELECT version, applied_at FROM vinto_meta.schema_migration ORDER BY version").fetchall()
+        check = self.run_phase("check-release", NEW_SHA, confirm=False)
+>       self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+E       AssertionError: 1 != 0 : FALLA: no se pudo verificar el historial de migraciones con el código de /tmp/prc-zwhp53j1/app-q0flyre9/releases/000000000000000000000000000000000000000b (migrate.py --status):
+E       Traceback (most recent call last):
+E         File "/tmp/prc-zwhp53j1/app-q0flyre9/releases/000000000000000000000000000000000000000b/backend/migrate.py", line 9, in <module>
+E           import psycopg
+E       ModuleNotFoundError: No module named 'psycopg'
+E       Causas posibles: migración aplicada con checksum distinto o ausente de este release (¿es un release MÁS VIEJO que la base? para volver atrás usar 'rollback.sh version <sha>'), base inaccesible o rol sin permiso. No se modificó nada.
+
+tests/test_deploy_release_migrations.py:134: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+Aplicada: 0010_work_order_line_machine.sql
+Aplicada: 0011_assignment_same_work_order_lines.sql
+Aplicada: 0012_assignment_single_mode_guard.sql
+Aplicada: 0013_work_order_line_execution.sql
+Aplicada: 0014_work_order_archive.sql
+Aplicada: 0015_qa_legacy_retirement.sql
+Aplicada: 0016_work_order_reprogramming.sql
+Aplicada: 0017_work_order_revision_receipts.sql
+Aplicada: 0018_supervision_revision_receipts.sql
+Aplicada: 0019_work_order_line_reprogram_handoff.sql
+Aplicada: 0020_e2d2_supervisor_reservation.sql
+Aplicada: 0021_e2d2_publish_reassign.sql
+Aplicada: 0022_e2d2_operator_receipt_and_e1_barrier.sql
+Aplicada: 0023_quality_release_decision.sql
+Aplicada: 0024_user_one_profile.sql
+Aplicada: 0025_credential_username_immutable.sql
+Aplicada: 0026_rewinding_child_quality.sql
+Aplicada: 0027_conversion_pallet.sql
+Aplicada: 0028_conversion_pallet_grants.sql
+Aplicada: 0029_p107_rewinding_mother_identity.sql
+Aplicada: 0030_p107_mother_quality_forms.sql
+Aplicada: 0031_p113_napkin_pallet_weights.sql
+Aplicada: 0032_rewinding_export_backend.sql
+Aplicada: 0033_offline_conversion_review.sql
+Aplicada: 0034_offline_rebobinado_review.sql
+Aplicada: 0035_rebobinado_p110_review.sql
+Aplicada: 0036_offline_bobinas_review.sql
+Aplicada: 0037_quality_chemical_catalog.sql
+Aplicada: 0038_p132_official_chemical_master.sql
+Aplicada: 0039_p132_recipe_units_v2.sql
+Aplicada: 0040_p132_recipe_material_master.sql
+_ CheckAndMigrateTests.test_it_uses_the_releases_own_migration_files_not_those_of_current _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_it_uses_the_releases_own_migration_files_not_those_of_current>
+
+    def test_it_uses_the_releases_own_migration_files_not_those_of_current(self):
+        self.make_release(NEW_SHA, REAL[:11])  # this release only knows up to 0011
+        self.migrate_database_to(9)
+        done = self.run_phase("migrate-release", NEW_SHA, authorized=NEW_SHA)
+>       self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+E       AssertionError: 1 != 0 : FALLA: no se pudo verificar el historial de migraciones con el código de /tmp/prc-zwhp53j1/app-gjmmpsw9/releases/000000000000000000000000000000000000000b (migrate.py --status):
+E       Traceback (most recent call last):
+E         File "/tmp/prc-zwhp53j1/app-gjmmpsw9/releases/000000000000000000000000000000000000000b/backend/migrate.py", line 9, in <module>
+E           import psycopg
+E       ModuleNotFoundError: No module named 'psycopg'
+E       Causas posibles: migración aplicada con checksum distinto o ausente de este release (¿es un release MÁS VIEJO que la base? para volver atrás usar 'rollback.sh version <sha>'), base inaccesible o rol sin permiso. No se modificó nada.
+E       Detenido: no se aplicó nada.
+
+tests/test_deploy_release_migrations.py:253: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+_ CheckAndMigrateTests.test_pending_migrations_are_listed_read_only_with_exit_code_2 _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_pending_migrations_are_listed_read_only_with_exit_code_2>
+
+    def test_pending_migrations_are_listed_read_only_with_exit_code_2(self):
+        self.make_release(NEW_SHA, REAL)
+        self.migrate_database_to(9)
+        check = self.run_phase("check-release", NEW_SHA, confirm=False)  # no CONFIRM needed: it is read only
+>       self.assertEqual(check.returncode, 2, check.stdout + check.stderr)
+E       AssertionError: 1 != 2 : FALLA: no se pudo verificar el historial de migraciones con el código de /tmp/prc-zwhp53j1/app-44s0ar12/releases/000000000000000000000000000000000000000b (migrate.py --status):
+E       Traceback (most recent call last):
+E         File "/tmp/prc-zwhp53j1/app-44s0ar12/releases/000000000000000000000000000000000000000b/backend/migrate.py", line 9, in <module>
+E           import psycopg
+E       ModuleNotFoundError: No module named 'psycopg'
+E       Causas posibles: migración aplicada con checksum distinto o ausente de este release (¿es un release MÁS VIEJO que la base? para volver atrás usar 'rollback.sh version <sha>'), base inaccesible o rol sin permiso. No se modificó nada.
+
+tests/test_deploy_release_migrations.py:148: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+___________ CheckAndMigrateTests.test_running_it_twice_is_idempotent ___________
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_running_it_twice_is_idempotent>
+
+    def test_running_it_twice_is_idempotent(self):
+        self.make_release(NEW_SHA, REAL)
+        self.migrate_database_to(9)
+        first = self.run_phase("migrate-release", NEW_SHA, authorized=NEW_SHA)
+        stamp = self.connection.execute("SELECT max(applied_at) FROM vinto_meta.schema_migration").fetchone()[0]
+        second = self.run_phase("migrate-release", NEW_SHA, authorized=NEW_SHA)
+>       self.assertEqual((first.returncode, second.returncode), (0, 0), first.stdout + second.stdout + second.stderr)
+E       AssertionError: Tuples differ: (1, 1) != (0, 0)
+E       
+E       First differing element 0:
+E       1
+E       0
+E       
+E       - (1, 1)
+E       + (0, 0) : FALLA: no se pudo verificar el historial de migraciones con el código de /tmp/prc-zwhp53j1/app-mi4g6mik/releases/000000000000000000000000000000000000000b (migrate.py --status):
+E       Traceback (most recent call last):
+E         File "/tmp/prc-zwhp53j1/app-mi4g6mik/releases/000000000000000000000000000000000000000b/backend/migrate.py", line 9, in <module>
+E           import psycopg
+E       ModuleNotFoundError: No module named 'psycopg'
+E       Causas posibles: migración aplicada con checksum distinto o ausente de este release (¿es un release MÁS VIEJO que la base? para volver atrás usar 'rollback.sh version <sha>'), base inaccesible o rol sin permiso. No se modificó nada.
+E       Detenido: no se aplicó nada.
+
+tests/test_deploy_release_migrations.py:188: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+_ CheckAndMigrateTests.test_the_activation_guard_accepts_the_new_release_once_it_is_migrated _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_the_activation_guard_accepts_the_new_release_once_it_is_migrated>
+
+    def test_the_activation_guard_accepts_the_new_release_once_it_is_migrated(self):
+        self.make_release(NEW_SHA, REAL)
+        self.migrate_database_to(NEW_COUNT)
+>       self.assertEqual(self.guard(f'"{self.app_dir}/releases/{NEW_SHA}"').returncode, 0)
+E       AssertionError: 1 != 0
+
+tests/test_deploy_release_migrations.py:280: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+Aplicada: 0010_work_order_line_machine.sql
+Aplicada: 0011_assignment_same_work_order_lines.sql
+Aplicada: 0012_assignment_single_mode_guard.sql
+Aplicada: 0013_work_order_line_execution.sql
+Aplicada: 0014_work_order_archive.sql
+Aplicada: 0015_qa_legacy_retirement.sql
+Aplicada: 0016_work_order_reprogramming.sql
+Aplicada: 0017_work_order_revision_receipts.sql
+Aplicada: 0018_supervision_revision_receipts.sql
+Aplicada: 0019_work_order_line_reprogram_handoff.sql
+Aplicada: 0020_e2d2_supervisor_reservation.sql
+Aplicada: 0021_e2d2_publish_reassign.sql
+Aplicada: 0022_e2d2_operator_receipt_and_e1_barrier.sql
+Aplicada: 0023_quality_release_decision.sql
+Aplicada: 0024_user_one_profile.sql
+Aplicada: 0025_credential_username_immutable.sql
+Aplicada: 0026_rewinding_child_quality.sql
+Aplicada: 0027_conversion_pallet.sql
+Aplicada: 0028_conversion_pallet_grants.sql
+Aplicada: 0029_p107_rewinding_mother_identity.sql
+Aplicada: 0030_p107_mother_quality_forms.sql
+Aplicada: 0031_p113_napkin_pallet_weights.sql
+Aplicada: 0032_rewinding_export_backend.sql
+Aplicada: 0033_offline_conversion_review.sql
+Aplicada: 0034_offline_rebobinado_review.sql
+Aplicada: 0035_rebobinado_p110_review.sql
+Aplicada: 0036_offline_bobinas_review.sql
+Aplicada: 0037_quality_chemical_catalog.sql
+Aplicada: 0038_p132_official_chemical_master.sql
+Aplicada: 0039_p132_recipe_units_v2.sql
+Aplicada: 0040_p132_recipe_material_master.sql
+_ CheckAndMigrateTests.test_the_old_guard_on_current_would_have_let_it_through_which_is_the_bug_being_fixed _
+
+self = <test_deploy_release_migrations.CheckAndMigrateTests testMethod=test_the_old_guard_on_current_would_have_let_it_through_which_is_the_bug_being_fixed>
+
+    def test_the_old_guard_on_current_would_have_let_it_through_which_is_the_bug_being_fixed(self):
+        self.make_release(NEW_SHA, REAL)
+        self.migrate_database_to(9)
+        on_current = self.guard()  # no argument = 'current' = the OLD release: the behaviour of `activate` before PR-C
+>       self.assertEqual(on_current.returncode, 0, on_current.stdout + on_current.stderr)
+E       AssertionError: 1 != 0 : FALLA: el esquema de vinto_piloto no está completamente migrado (migrate.py --target dev --check falló):
+E       Traceback (most recent call last):
+E         File "/tmp/prc-zwhp53j1/app-vh1ejj1a/current/backend/migrate.py", line 9, in <module>
+E           import psycopg
+E       ModuleNotFoundError: No module named 'psycopg'
+E       Para un release NUEVO, antes de activarlo: 'bash deploy.sh check-release <sha>' (solo lectura) y 'CONFIRM=yes AUTHORIZED_COMMIT=<sha> bash deploy.sh migrate-release <sha>' (con autorización explícita, revisando qué queda pendiente). Primera instalación: 'deploy.sh migrate'.
+
+tests/test_deploy_release_migrations.py:275: AssertionError
+----------------------------- Captured stdout call -----------------------------
+Aplicada: 0001_initial_schema.sql
+Aplicada: 0002_auth.sql
+Aplicada: 0003_capture_revision_semantics.sql
+Aplicada: 0004_bobbin_production.sql
+Aplicada: 0005_quality_capture_bobbin.sql
+Aplicada: 0006_user_sector_grants.sql
+Aplicada: 0007_user_machine_form_grants.sql
+Aplicada: 0008_user_machine_form_grant_integrity.sql
+Aplicada: 0009_user_machine_form_grant_revocation_actor.sql
+__ MigrationShapeTests.test_nothing_in_the_application_consumes_the_table_yet __
+
+self = <test_machine_form_grants.MigrationShapeTests testMethod=test_nothing_in_the_application_consumes_the_table_yet>
+
+    def test_nothing_in_the_application_consumes_the_table_yet(self):
+        consumers = []
+        for path in (BACKEND / "app").rglob("*.py"):
+            text = path.read_text(encoding="utf-8")
+            if path.name != "machine_form_grants.py" and (TABLE in text or "machine_form_grants" in text):
+                consumers.append(str(path.relative_to(BACKEND)).replace("\\", "/"))
+                if path.name != "grants_write.py":
+                    self.assertNotIn("grant_machine_form", text.replace("machine_form_grants_for_user", ""), path.name)  # los consumidores de lectura solo LEEN: nunca importan conceder ni revocar
+        # MF-13-01C.1: la vista administrativa de solo lectura; MF-13-01C.2: el único módulo que llama a conceder/revocar es la API administrativa (grants_write.py).
+        # Sigue sin estar conectada a capturas, disponibilidad ni a la autorización efectiva.
+        # MF-13-01D.1: el motor de autorización (app/authz) y su informe de preparación SOLO LEEN la tabla y siguen sin estar conectados a ningún endpoint (lo fija test_authz_engine).
+>       self.assertEqual(consumers, ["app/admin/grants_read.py", "app/admin/grants_write.py", "app/authz/engine.py", "app/authz/readiness.py", "app/authz/visibility.py"])
+E       AssertionError: Lists differ: ['app/admin/grants_write.py', 'app/admin/grants_read.py', 'a[68 chars].py'] != ['app/admin/grants_read.py', 'app/admin/grants_write.py', 'a[68 chars].py']
+E       
+E       First differing element 0:
+E       'app/admin/grants_write.py'
+E       'app/admin/grants_read.py'
+E       
+E       + ['app/admin/grants_read.py',
+E       - ['app/admin/grants_write.py',
+E       ? ^
+E       
+E       +  'app/admin/grants_write.py',
+E       ? ^
+E       
+E       -  'app/admin/grants_read.py',
+E          'app/authz/engine.py',
+E       +  'app/authz/readiness.py',
+E       -  'app/authz/visibility.py',
+E       ?                           ^
+E       
+E       +  'app/authz/visibility.py']
+E       ?                           ^
+E       
+E       -  'app/authz/readiness.py']
+
+tests/test_machine_form_grants.py:86: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_capture_count_authorization.py::CountSemanticsTests::test_sectors_are_counted_separately_and_quality_is_filtered_by_sector
+FAILED tests/test_db_guard.py::RealConnectionTests::test_dev_database_is_rejected
+FAILED tests/test_db_guard.py::RealConnectionTests::test_name_inside_connection_string_is_not_trusted
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_a_failing_migration_rolls_back_only_itself_and_the_command_is_repeatable_after_the_fix
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_a_modified_migration_is_detected_and_nothing_is_applied
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_a_successful_migration_leaves_current_untouched_and_restarts_nothing
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_an_up_to_date_database_is_reported_and_nothing_is_applied
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_it_uses_the_releases_own_migration_files_not_those_of_current
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_pending_migrations_are_listed_read_only_with_exit_code_2
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_running_it_twice_is_idempotent
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_the_activation_guard_accepts_the_new_release_once_it_is_migrated
+FAILED tests/test_deploy_release_migrations.py::CheckAndMigrateTests::test_the_old_guard_on_current_would_have_let_it_through_which_is_the_bug_being_fixed
+FAILED tests/test_machine_form_grants.py::MigrationShapeTests::test_nothing_in_the_application_consumes_the_table_yet
+13 failed, 149 passed, 7 subtests passed in 48.48s

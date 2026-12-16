@@ -1,0 +1,30 @@
+Healthcheck OK tras revertir a 10b4486039e1bc8f8a2ed2463b64d0f081da602e: la recuperación se confirma exitosa.
+PASS snapshot under candidate 
+SUMMARY 1 / 1
+Healthcheck OK tras revertir a 5d2354845e6b4d4acf2f5c5fd3885909f20c525e: la recuperación se confirma exitosa.
+PASS health 
+PASS frontend 200 
+PASS history v2 MP1 
+PASS replay of stored capture 200 MP1 
+PASS same id other values 409 MP1 
+PASS report has consumption MP1 2026-12-14 [('9208', '10.000', 'KG')]
+PASS PDF MP1: P1-32 section, 'Peso total' only in production 
+PASS history v2 MP3 
+PASS replay of stored capture 200 MP3 
+PASS same id other values 409 MP3 
+PASS report has consumption MP3 2026-11-30 [('9208', '10.000', 'KG')]
+PASS PDF MP3: P1-32 section, 'Peso total' only in production 
+PASS no grant: GET catalog 403 
+PASS no grant: POST 403 
+PASS anonymous 401 
+PASS new P1-32 write refused (suspended) (422, b'{"detail":"El registro P1-32 esta suspendido temporalmente. Los registros existentes se conservan.","code":"CAPTURE_VALIDATION"}')
+PASS catalog suspended 503 
+PASS catalog creation refused 503 
+PASS captures, details, grants, ledger unchanged 
+  DIFF data /api/admin/catalog 200 200
+  DIFF data /api/admin/catalog/forms 200 200
+  reads compared with candidate: 48, statuses [200, 403, 404, 405, 422], differences 2
+PASS reads identical except P1-32 admin assignability 
+  line start 200 
+PASS production module still writes (line start + bobbin) 
+SUMMARY 21 / 21
