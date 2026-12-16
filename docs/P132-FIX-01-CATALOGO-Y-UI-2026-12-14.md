@@ -52,3 +52,20 @@ El usuario aprueba **mostrar los 51 materiales de clase `QUIMICOS` del catálogo
 - Pendiente imprescindible antes de desplegar: validar el límite de capturas por bobina y el significado real de "consumo turno" para evitar doble conteo entre varias bobinas de un mismo turno, ejecutar CI PG17, revisar migración 0039 en base con maestro y formulario v1, y validar historia v1/v2 y PDF con unidades diferentes.
 - CI PASS, DEPLOY PASS y QA PASS son compuertas distintas. El cambio **no está autorizado para despliegue** hasta CI y verificación técnica.
 
+
+## PREFLIGHT 2026-12-16 UTC: BLOCKED (VPS, solo lectura)
+
+- Producción: base c994c49c; 37 migraciones aplicadas; P1-32 v1 publicada, sin capturas.
+- 269 productos con receta, 254 materiales únicos. Maestro anterior + 0038: 125 faltantes.
+- Correctivo aditivo 0040: materialización sin sobrescritura de 125 artículos de lib/vinto/catalogs.ts (108 KG, 17 UN), con clase oficial, código, descripción y UM. NO modificar 0038/0039 ya fijadas por checksum; 0040 falla cerrado ante colisiones.
+- Prueba nueva `test_p132_preflight_migrations.py`: base efímera PG17, importar referencia con v1 publicada, aplicar 0038/0039/0040, verificar cobertura de todos los códigos, preservación v1 e idempotencia; caso de integración captura/lectura/reintento de v2. El workflow P132 ejecuta dicha prueba.
+- Corrección de reintento P1-32: reconstruir código del producto por la captura/OT persistida antes de validar contra receta.
+- No desplegar hasta nueva ronda 27/27 CI PASS y segundo preflight VPS con 0 materiales faltantes. No afirmar QA funcional ni rollback seguro por CI.
+
+### Decisiones funcionales pendientes (NO asumir)
+
+1. **Consumo turno por bobina**: hoy el registro está vinculado a una bobina y el PDF suma todas las capturas por turno/producto/material/UM; registrar el total del turno en varias bobinas duplicaría resultados. Necesita decisión de propietario: (a) dato de consumo por bobina (suma válida) o (b) dato por turno/producto (una única captura por combinación, con bloqueo concurrente). Hasta entonces el PDF totalizado no está validado.
+2. **Sin receta**: MP3 M3-3051, M3-3213, M3-3401, M3-3422, M3-3424 conservan 409 fail-closed; no inventar relaciones ni recurrir al maestro indiscriminado. Priorizar completar receta oficial.
+3. **Rollback**: tras publicar P1-32 v2, el release previo c994c49c no es compatible. No usar `rollback.sh version c994c49c` como salida segura. Preparar release de recuperación compatible v2, con pruebas o plan de restauración transaccional documentado, antes de aplicar 0039. Respaldar, pero no hacer DROP/DELETE ni forzar reversión de definiciones publicadas.
+
+**Estado:** `P132_FIX_01_PREFLIGHT=BLOCKED` hasta resolver decisiones, rollback, nuevo CI y nuevo preflight VPS. GitHub no modifica producción.
