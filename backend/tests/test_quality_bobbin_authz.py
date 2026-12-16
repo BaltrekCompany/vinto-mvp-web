@@ -54,6 +54,7 @@ def setUpModule():
         # migrations. Materialize both additive masters AFTER that import, as
         # the production-like migration test does. Never run against the VPS.
         for filename in ("0038_p132_official_chemical_master.sql",
+                         "0039_p132_recipe_units_v2.sql",
                          "0040_p132_recipe_material_master.sql"):
             migration = BACKEND / "migrations" / filename
             connection.execute(migration.read_text(encoding="utf-8"), prepare=False)
@@ -67,6 +68,13 @@ def setUpModule():
             "SELECT code FROM vinto_master.article WHERE active AND is_material AND code=ANY(%s)",
             (list(required),)).fetchall()}
         assert required <= found, "P1-32 test fixture incomplete after 0038/0040"
+        published = connection.execute(
+            """SELECT fv.version_number FROM vinto_config.form_version fv
+               JOIN vinto_config.form f ON f.id=fv.form_id
+               WHERE f.code='VINTO-P1-32' AND fv.status='published'
+               ORDER BY fv.version_number DESC LIMIT 1"""
+        ).fetchone()
+        assert published == (2,), "P1-32 fixture must publish v2 before UM capture tests"
     f3.STATE["template"] = STATE["template"]
 
 
