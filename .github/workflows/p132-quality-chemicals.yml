@@ -11,6 +11,10 @@ on:
       - 'backend/seed_data/forms/VINTO-P1-32.json'
       - 'backend/seed_data/manifest.json'
       - 'backend/tests/test_quality_chemical_catalog.py'
+      - 'backend/tests/test_p132_recovery.py'
+      - 'backend/migrations/0038_p132_official_chemical_master.sql'
+      - 'backend/migrations/0039_p132_recipe_units_v2.sql'
+      - 'backend/migrations/0040_p132_recipe_material_master.sql'
       - 'backend/tests/test_quality_bobbin_authz.py'
       - 'components/vinto/quality-chemical-capture.tsx'
       - 'components/vinto/quality-bobbin-inbox.tsx'
@@ -65,6 +69,7 @@ jobs:
         run: |
           python -B -m pytest -q tests/test_quality_chemical_catalog.py
           python -B -m pytest -q tests/test_quality_bobbin_authz.py::P132ChemicalCaptureTests
+          python -B -m pytest -q tests/test_p132_recovery.py
   p132-ui:
     name: P1-32 TypeScript and frontend contract tests
     runs-on: ubuntu-24.04

@@ -289,6 +289,12 @@ def _calculate(form_code, manual_fields, calculated_fields, clean) -> dict:
     return out
 
 
+# RECOVERY RELEASE (P132_FIX_03): this build never writes P1-32. It reads the
+# published v2 history; grants, captures and audit rows are left untouched.
+# Returning to the candidate release is what lifts the suspension.
+P132_SUSPENDED_MESSAGE = "El registro P1-32 esta suspendido temporalmente. Los registros existentes se conservan."
+
+
 def _validate_p132(connection, clean):
     """Validate catalog IDs and snapshots, and forbid duplicate rows."""
     rows = clean.get(cs.GROUPS_KEY, {}).get(P132_GROUP, [])
@@ -369,7 +375,14 @@ def _existing_matches(connection, existing, *, actor_id, bobbin_id, form_code, d
             or stored_form_code != form_code or stored_device_key != device_key):
         return False
     try:
-        incoming = _prepare_values(connection, form_version_id, form_code, values)[2]
+        if form_code == P132_FORM:
+            # Replay of an already stored capture (v1 or v2): compare normalised
+            # values only. Business rules were enforced when it was written.
+            incoming = cs.validate_form_values(
+                cs.load_fields(connection, form_version_id, allow_groups=True),
+                cs.load_groups(connection, form_version_id), values)
+        else:
+            incoming = _prepare_values(connection, form_version_id, form_code, values)[2]
     except (CaptureValidationError, UnsupportedFormDefinitionError):
         return False
     return incoming == cs._stored_values(connection, capture_id)
@@ -415,6 +428,8 @@ def submit_quality_capture(connection, *, actor_id, bobbin_id, capture_id, form_
         if gate is not None:
             machine_code = connection.execute("SELECT code FROM vinto_master.machine WHERE id = %s", (context.machine_id,)).fetchone()[0]
             authorized_machine = gate.check_new(connection, context.machine_id, machine_code, form_code)  # antes del dispositivo y de cualquier escritura
+        if form_code == P132_FORM:  # after authorization, before any write
+            raise CaptureValidationError(P132_SUSPENDED_MESSAGE)
         device_id = cs._resolve_device(connection, device_key, context.machine_id)
         if gate is not None:  # con los bloqueos ya tomados, la bobina y su máquina definitivas deben ser las autorizadas
             gate.confirm_context(authorized_machine, _bobbin_context(connection, bobbin_id, sectors).machine_id)

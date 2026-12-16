@@ -19,11 +19,21 @@ class MaterialRow(BaseModel):
     weight_kg: str
     source: Literal["VINTO-P1-04", "VINTO-P1-31"]
 
+class RecipeMaterialRow(BaseModel):
+    product_code: str
+    product: str
+    code: str
+    material: str
+    unit: str
+    quantity: str
+    source: Literal["VINTO-P1-32"] = "VINTO-P1-32"
+
 class ShiftSection(BaseModel):
     shift_code: str
     shift_name: str
     production: list[ProductionRow]
     fiber: list[MaterialRow]
+    recipe_materials: list[RecipeMaterialRow] = Field(default_factory=list)
 
 class BobinasProductionReport(BaseModel):
     operating_date: date

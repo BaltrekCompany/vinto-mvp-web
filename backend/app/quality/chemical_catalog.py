@@ -13,7 +13,7 @@ from app.auth.service import AuthenticatedUser
 from app.authz.engine import authorize
 from app.authz.policies import Operation
 from app.database import get_connection
-from app import capture_service
+from app.quality import capture_service as capture_service_quality
 
 FORM_CODE = "VINTO-P1-32"
 CODE = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,47}$")
@@ -57,34 +57,14 @@ def list_chemicals(machine_code: str, response: Response,
     with connection.transaction():
         connection.execute("SET TRANSACTION READ ONLY")
         _grant(connection, user, machine_code)
-        rows = connection.execute(
-            "SELECT id,code,name FROM vinto_master.quality_chemical "
-            "WHERE active=true ORDER BY code").fetchall()
-    return {"items": [{"id": str(x[0]), "code": x[1], "name": x[2]} for x in rows]}
+    raise HTTPException(503, capture_service_quality.P132_SUSPENDED_MESSAGE)
 
 @router.post("", status_code=201)
-def create_chemical(body: ChemicalCreate, response: Response,
+def create_chemical(body: ChemicalCreate,
                     user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)),
                     connection=Depends(get_connection)):
-    response.headers["Cache-Control"] = "private, no-store"
-    try:
-        name = normalized_name(body.name)
-        code = generated_code(name)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from None
+    """Suspended in the recovery release: same authorization, no write."""
     with connection.transaction():
-        _grant(connection, user, body.machine_code, lock=True)
-        capture_service._lock(connection, "vinto-quality-chemical:" + code)
-        prior = connection.execute(
-            "SELECT id,code,name FROM vinto_master.quality_chemical WHERE code=%s",
-            (code,)).fetchone()
-        if prior:
-            if normalized_name(prior[2]).casefold() != name.casefold():
-                raise HTTPException(409, "Colision de codigo; revisar catalogo")
-            response.status_code = 200
-            return {"id": str(prior[0]), "code": prior[1], "name": prior[2], "already_exists": True}
-        chem_id = uuid.uuid4()
-        connection.execute(
-            "INSERT INTO vinto_master.quality_chemical (id,code,name,created_by) VALUES (%s,%s,%s,%s)",
-            (chem_id, code, name, user.user_id))
-    return {"id": str(chem_id), "code": code, "name": name, "already_exists": False}
+        connection.execute("SET TRANSACTION READ ONLY")
+        _grant(connection, user, body.machine_code)
+    raise HTTPException(503, capture_service_quality.P132_SUSPENDED_MESSAGE)

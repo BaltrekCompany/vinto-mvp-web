@@ -151,65 +151,31 @@ class ConfigurationTests(unittest.TestCase):
 # ---- 2. política viva y hallazgo de los candidatos ---------------------------------------------------------------------------------------------------
 
 class P132ChemicalCaptureTests(GateCase):
-    """Real P1-32 + catalogue, disposable PostgreSQL 17 and ASGI HTTP."""
+    """Recovery release: P1-32 is suspended; authorization is still evaluated first."""
 
-    async def test_administrator_grant_required_catalog_snapshot_and_replay(self):
-        request = call
-
+    async def test_suspended_after_authorization_without_writes(self):
         bobbin = await self.bobbin("MP1")
-        bid = bobbin["id"]
         cookie = await self.cookie("CALIDAD")
-        path = f"/api/quality/bobbins/{bid}/captures"
+        path = f"/api/quality/bobbins/{bobbin['id']}/captures"
         catalog = "/api/quality/chemicals"
         body = self.body(form="VINTO-P1-32", values={
-            "_groups": {"quimicos": [{"quimico_id": str(uuid4()), "codigo_de_insumo": "NOT-REAL",
-                "insumo_quimico": "Falso", "caudal_ml_min": "1.25", "consumo_turno_kg": "0.500"}]}})
+            "_groups": {"quimicos": [{"quimico_id": str(uuid4()), "codigo_de_insumo": "X",
+                "insumo_quimico": "X", "caudal_ml_min": "1.000", "consumo_turno_kg": "1.000"}]}})
+        create = {"machine_code": "MP1", "name": "Adhesivo A"}
         with mode("off"):
-            denied = await request("POST", path, json_body=body, cookie=cookie)
-            self.assertEqual(denied.status, 403, denied.text)
-            self.assertEqual((await request("GET", catalog + "?machine_code=MP1", cookie=cookie)).status, 403)
-
+            self.assertEqual((await call("POST", path, json_body=body, cookie=cookie)).status, 403)
+            self.assertEqual((await call("GET", catalog + "?machine_code=MP1", cookie=cookie)).status, 403)
+            self.assertEqual((await call("POST", catalog, json_body=create, cookie=cookie)).status, 403)
             self.grant("MP1", "VINTO-P1-32")
-            created_chemical = await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "name": "  Adhesivo  A  "})
-            self.assertEqual(created_chemical.status, 201, created_chemical.text)
-            item = created_chemical.json()
-            self.assertTrue(item["code"].startswith("Q-"))
-            self.assertEqual(item["name"], "Adhesivo A")
-            again_chemical = await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "name": "adhesivo a"})
-            self.assertEqual(again_chemical.status, 200, again_chemical.text)
-            self.assertEqual(again_chemical.json()["id"], item["id"])
-            catalog_items = await request("GET", catalog + "?machine_code=MP1", cookie=cookie)
-            self.assertEqual(catalog_items.status, 200)
-            self.assertIn(item["id"], [x["id"] for x in catalog_items.json()["items"]])
-
-            values = {"_groups": {"quimicos": [{"quimico_id": item["id"],
-                "codigo_de_insumo": item["code"], "insumo_quimico": item["name"],
-                "caudal_ml_min": "1.250", "consumo_turno_kg": "0.500"}]}}
-            body["values"] = values
-            release = self.release(bid)
-            invalid = self.body(form="VINTO-P1-32", values={"_groups": {"quimicos": [
-                {**values["_groups"]["quimicos"][0], "consumo_turno_kg": "-1"}]}})
-            self.assertEqual((await request("POST", path, json_body=invalid, cookie=cookie)).status, 422)
-            submitted = await request("POST", path, json_body=body, cookie=cookie)
-            self.assertEqual(submitted.status, 201, submitted.text)
-            stored = submitted.json()["capture"]["values"]["_groups"]["quimicos"]
-            self.assertEqual(stored[0]["codigo_de_insumo"], item["code"])
-            self.assertEqual(stored[0]["consumo_turno_kg"], "0.500")
-            replay = await request("POST", path, json_body=body, cookie=cookie)
-            self.assertEqual(replay.status, 200, replay.text)
-            self.assertTrue(replay.json()["already_submitted"])
-            duplicate = await request("POST", path, json_body={
-                **body, "capture_id": str(uuid4())}, cookie=cookie)
-            self.assertEqual(duplicate.status, 409)
-            self.assertEqual(self.release(bid), release)
-            history = await request("GET", path, cookie=cookie)
-            self.assertEqual(history.status, 200)
-            self.assertIn(body["capture_id"], [row["id"] for row in history.json()])
-            self.revoke("MP1", "VINTO-P1-32")
-            self.assertEqual((await request("POST", catalog, cookie=cookie, json_body={
-                "machine_code": "MP1", "name": "Otro quimico"})).status, 403)
+            denied = await call("POST", path, json_body=body, cookie=cookie)
+            self.assertEqual(denied.status, 422, denied.text)
+            self.assertIn("suspendido", denied.text)
+            self.assertEqual((await call("GET", catalog + "?machine_code=MP1", cookie=cookie)).status, 503)
+            self.assertEqual((await call("POST", catalog, json_body=create, cookie=cookie)).status, 503)
+            for table in ("vinto_master.quality_chemical",):
+                self.assertEqual(self.connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0)
+            history = await call("GET", path, cookie=cookie)
+            self.assertEqual((history.status, history.json()), (200, []))
 
 
 class LivePolicyTests(unittest.TestCase):

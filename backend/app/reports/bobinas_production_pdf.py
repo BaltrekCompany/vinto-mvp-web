@@ -67,15 +67,24 @@ def production_pdf(report: BobinasProductionReport) -> bytes:
         content.append(Spacer(1, 7))
         content.append(Paragraph("MATERIA PRIMA E INSUMOS · FIBRA", bold))
         fiber_rows = [[r.code, r.material, r.weight_kg + " kg"] for r in shift.fiber]
-        content.append(section_table(["Código", "Producto / Material", "Peso total"],
+        content.append(section_table(["Código", "Producto / Material", "Cantidad total UM"],
                                      fiber_rows or [["—", "Sin registros", "—"]],
                                      [27 * mm, 112 * mm, 47 * mm]))
+        if shift.recipe_materials:
+            content.append(Paragraph("MATERIA PRIMA E INSUMOS · CONSUMO REGISTRADO P1-32", bold))
+            for product_code in sorted({r.product_code for r in shift.recipe_materials}):
+                group = [r for r in shift.recipe_materials if r.product_code == product_code]
+                content.append(Paragraph(f"{label(product_code)} - {label(group[0].product)}", note))
+                content.append(section_table(["Código", "Insumo", "Cantidad total UM"], [
+                    [r.code, r.material, r.quantity + " " + r.unit] for r in group],
+                    [27 * mm, 112 * mm, 47 * mm]))
+            content.append(Spacer(1, 6))
         content.append(Spacer(1, 8))
 
     if report.chemicals_daily:
         content.append(Paragraph("CONSUMO DE QUÍMICOS · TOTAL DIARIO POR MÁQUINA", sub))
         content.append(Paragraph("El formulario P1-31 registra un consumo diario. No se atribuye a turnos ni productos.", note))
-        content.append(section_table(["Código", "Insumo químico", "Peso total"], [
+        content.append(section_table(["Código", "Insumo químico", "Cantidad total UM"], [
             [r.code, r.material, r.weight_kg + " kg"] for r in report.chemicals_daily],
             [27 * mm, 112 * mm, 47 * mm]))
     for message in report.notes:

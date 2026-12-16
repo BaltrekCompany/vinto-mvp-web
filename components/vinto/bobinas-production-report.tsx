@@ -115,7 +115,7 @@ export function BobinasProductionReportEntry({ onSessionLost }: { onSessionLost:
         </div>
     </div>;
 
-    const hasData = result.status === "ready" && (result.data.shifts.some(shift => shift.production.length || shift.fiber.length) || result.data.chemicals_daily.length > 0);
+    const hasData = result.status === "ready" && (result.data.shifts.some(shift => shift.production.length || shift.fiber.length || shift.recipe_materials.length) || result.data.chemicals_daily.length > 0);
     return <div className="space-y-4 rounded-xl border bg-slate-50 p-4" data-testid="bobinas-production-report">
         <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-lg font-black">Producción de Bobinas</h3>
@@ -148,6 +148,10 @@ export function BobinasProductionReportEntry({ onSessionLost }: { onSessionLost:
                 <h4 className="font-bold">Turno {shift.shift_name}</h4>
                 {shift.production.length > 0 && <p className="mt-1 text-sm">Producción: {shift.production.map(p => p.article_code + " · " + p.product + " (" + p.bobbins + " bobinas)").join("; ")}</p>}
                 {shift.fiber.length > 0 && <p className="mt-1 text-sm">Fibra: {shift.fiber.map(f => f.material + " (" + f.weight_kg + " kg)").join("; ")}</p>}
+                {shift.recipe_materials.length > 0 && <div className="mt-2 space-y-1 text-sm">
+                    <p className="font-semibold">Consumo registrado P1-32 · Cantidad total UM</p>
+                    {shift.recipe_materials.map((r, i) => <p key={r.product_code + ":" + r.code + ":" + r.unit + ":" + i}>{r.product_code} · {r.code} · {r.material}: {r.quantity} {r.unit}</p>)}
+                </div>}
             </section>)}
             {result.data.chemicals_daily.length > 0 && <section className="rounded-lg border bg-white p-3">
                 <h4 className="font-bold">Químicos · consumo diario por máquina</h4>
