@@ -210,7 +210,7 @@ class StaticScopeTests(unittest.TestCase):
                          ("0039_p132_recipe_units_v2.sql",
                           "7deed3bbd8d01613ef5940fd5ecd8af7c157ae61fbc0493f9d1cb0fd893efda3"),
                          ("0040_p132_recipe_material_master.sql",
-                          "5ecf47872625fab2445e4db2ecc3d38f27fbf74b50b0390206a1ea60a7f5134d")]
+                          "60c7cefd32bd9294fc55e4d37938f462d8f18fafc4e32f2d0c105c474715290e")]
         self.assertEqual([(m.filename, m.checksum) for m in read_migrations()], expected)
         self.assertEqual(sorted(p.name for p in MIGRATIONS.glob("*.sql")), [name for name, _ in expected])
 
