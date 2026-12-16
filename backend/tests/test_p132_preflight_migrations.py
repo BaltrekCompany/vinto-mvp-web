@@ -5,6 +5,19 @@ import contextlib
 import io
 import unittest
 from uuid import uuid4
+from unittest.mock import patch
+from pydantic import SecretStr
+from app.config import settings
+from app.auth.service import create_user
+from app.auth.machine_form_grants import grant_machine_form
+from app.ephemeral_db import database_url
+
+try:
+    from test_assignments_api import call, order_body
+    from test_f3_bobbins_api import VALUES as F3_VALUES
+except ModuleNotFoundError:
+    from tests.test_assignments_api import call, order_body
+    from tests.test_f3_bobbins_api import VALUES as F3_VALUES
 
 from app.ephemeral_db import create_database, drop_database, connect
 from app.p111_recipe_policy import recipe_codes
@@ -13,7 +26,7 @@ from app.seed import reference
 from migrate import apply, read_migrations
 
 
-class P132ProductionLikeMigrationTests(unittest.TestCase):
+class P132ProductionLikeMigrationTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.name = f"vinto_p132_preflight_{uuid4().hex[:12]}_test"
         create_database(self.name)
@@ -71,6 +84,92 @@ class P132ProductionLikeMigrationTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             apply(c, migrations)
         self.assertEqual(c.execute("SELECT count(*) FROM vinto_config.form_version fv JOIN vinto_config.form f ON f.id=fv.form_id WHERE f.code='VINTO-P1-32'").fetchone()[0], 2)
+
+
+    async def test_v2_http_capture_history_and_idempotent_replay(self):
+        """A real published v1 plus migrated v2 accepts an optional-flow KG capture."""
+        c = self.connection
+        migrations = read_migrations()
+        with contextlib.redirect_stdout(io.StringIO()):
+            apply(c, migrations[:37])
+        reference.apply(c, load_bundle())
+        with contextlib.redirect_stdout(io.StringIO()):
+            apply(c, migrations)
+        passwords = {}
+        users = {}
+        for profile in ("DATA_BALTREK", "JEFATURA", "SUPERVISION", "OPERACION", "CALIDAD"):
+            password = "p132-ci-" + uuid4().hex
+            user = create_user(
+                c, username="p132." + profile.lower() + "." + uuid4().hex[:6],
+                display_name="P132 " + profile, profile_code=profile,
+                password=password, sectors=("BOBINAS",),
+            )
+            users[profile] = user
+            passwords[profile] = password
+        grant_machine_form(
+            c, user_id=users["CALIDAD"].user_id,
+            machine_code="MP1", form_code="VINTO-P1-32",
+            actor_id=users["DATA_BALTREK"].user_id,
+        )
+        with patch.object(settings, "database_url", SecretStr(database_url(self.name))):
+            cookies = {}
+            for profile in ("JEFATURA", "SUPERVISION", "OPERACION", "CALIDAD"):
+                reply = await call(
+                    "POST", "/api/auth/login",
+                    json_body={"username": users[profile].username, "password": passwords[profile]},
+                )
+                self.assertEqual(reply.status, 200, reply.text)
+                cookies[profile] = reply.set_cookie_value()
+            order = await call("POST", "/api/work-orders",
+                               json_body=order_body("MP1"), cookie=cookies["JEFATURA"])
+            self.assertEqual(order.status, 201, order.text)
+            oid = order.json()["id"]
+            published = await call("POST", f"/api/work-orders/{oid}/publish", cookie=cookies["JEFATURA"])
+            self.assertEqual(published.status, 200, published.text)
+            active = await call(
+                "POST", "/api/assignments/activate", cookie=cookies["SUPERVISION"],
+                json_body={"work_order_id": oid,
+                           "baseline_line_id": published.json()["baseline"]["lines"][0]["id"]},
+            )
+            self.assertEqual(active.status, 201, active.text)
+            bobbin = await call(
+                "POST", "/api/bobbins", cookie=cookies["OPERACION"],
+                json_body={"capture_id": str(uuid4()), "assignment_id": active.json()["assignment"]["id"],
+                           "device_key": str(uuid4()), "values": dict(F3_VALUES)},
+            )
+            self.assertEqual(bobbin.status, 201, bobbin.text)
+            bid = bobbin.json()["bobbin"]["id"]
+            catalog = await call(
+                "GET", f"/api/quality/chemicals?machine_code=MP1&bobbin_id={bid}",
+                cookie=cookies["CALIDAD"],
+            )
+            self.assertEqual(catalog.status, 200, catalog.text)
+            record = next(row for row in catalog.json()["items"] if row["code"] == "9315")
+            self.assertEqual(record["unit"], "KG")
+            payload = {
+                "capture_id": str(uuid4()),
+                "form_code": "VINTO-P1-32",
+                "device_key": str(uuid4()),
+                "values": {"_groups": {"quimicos": [{
+                    "quimico_id": record["id"], "codigo_de_insumo": record["code"],
+                    "insumo_quimico": record["name"], "unidad_medida": "KG",
+                    "consumo_turno_um": "1.250",
+                }]}},
+            }
+            endpoint = f"/api/quality/bobbins/{bid}/captures"
+            submitted = await call("POST", endpoint, json_body=payload, cookie=cookies["CALIDAD"])
+            self.assertEqual(submitted.status, 201, submitted.text)
+            self.assertEqual(submitted.json()["capture"]["form"]["version_number"], 2)
+            values = submitted.json()["capture"]["values"]["_groups"]["quimicos"]
+            self.assertEqual(values[0]["unidad_medida"], "KG")
+            self.assertEqual(values[0]["consumo_turno_um"], "1.250")
+            self.assertNotIn("caudal_ml_min", values[0])
+            replay = await call("POST", endpoint, json_body=payload, cookie=cookies["CALIDAD"])
+            self.assertEqual(replay.status, 200, replay.text)
+            self.assertTrue(replay.json()["already_submitted"])
+            history = await call("GET", endpoint, cookie=cookies["CALIDAD"])
+            self.assertEqual(history.status, 200, history.text)
+            self.assertIn(payload["capture_id"], [row["id"] for row in history.json()])
 
 
 if __name__ == "__main__":
