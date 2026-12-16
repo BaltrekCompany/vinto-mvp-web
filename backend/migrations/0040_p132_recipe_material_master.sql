@@ -13,7 +13,8 @@ DECLARE
   matched integer := 0;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM vinto_master.article) THEN
-    RAISE EXCEPTION 'P132: master reference bundle absent, migration 0040 cannot continue';
+    RAISE NOTICE 'P132: reference master absent; skip materialization until installed; release preflight must check coverage';
+    RETURN;
   END IF;
   FOR entry IN SELECT code, description, material_class, unit FROM (VALUES
     ('309100', 'FIELTRO ESTILO DYANVENT II LONGITUD 26.000 x 2.650 M (PM1)', 'CORREAS', 'UN'),
