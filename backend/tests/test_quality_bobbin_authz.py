@@ -163,6 +163,46 @@ class ConfigurationTests(unittest.TestCase):
 class P132ChemicalCaptureTests(GateCase):
     """P1-32 has a read-only, bobbin-scoped recipe catalog and effective grants."""
 
+    async def test_consumption_is_unique_per_machine_product_and_shift_across_bobbins(self):
+        """Two bobbins of the same OT/shift must not multiply one shift consumption."""
+        from app.quality import chemical_catalog
+        from app.p111_recipe_policy import recipe_codes
+        bobbin = await self.bobbin("MP1")
+        first_id = bobbin["id"]
+        product = chemical_catalog._historical_product_code(self.connection, first_id, "MP1")
+        if product not in recipe_codes():
+            self.skipTest("Synthetic product does not have a reference recipe")
+        assignment = self.connection.execute(
+            """SELECT origin.assignment_id FROM vinto_txn.bobbin b
+               JOIN vinto_txn.capture origin ON origin.id=b.source_capture_id
+               WHERE b.id=%s""", (first_id,),
+        ).fetchone()[0]
+        second_response = await self.post(self.payload({"id": str(assignment)}))
+        self.assertEqual(second_response.status, 201, second_response.text)
+        second_id = second_response.json()["bobbin"]["id"]
+        self.grant("MP1", "VINTO-P1-32")
+        cookie = await self.cookie("CALIDAD")
+        for bid in (first_id, second_id):
+            catalog = await call("GET", f"/api/quality/chemicals?machine_code=MP1&bobbin_id={bid}", cookie=cookie)
+            self.assertEqual(catalog.status, 200, catalog.text)
+        item = catalog.json()["items"][0]
+        def values():
+            return {"_groups": {"quimicos": [{
+                "quimico_id": item["id"], "codigo_de_insumo": item["code"],
+                "insumo_quimico": item["name"], "unidad_medida": item["unit"],
+                "consumo_turno_um": "1.000",
+            }]}}
+        first = self.body(form="VINTO-P1-32", values=values())
+        response = await self.submit(first_id, first, cookie=cookie)
+        self.assertEqual(response[1].status, 201, response[1].text)
+        duplicate = self.body(form="VINTO-P1-32", values=values())
+        blocked = await self.submit(second_id, duplicate, cookie=cookie)
+        self.assertEqual(blocked[1].status, 422, blocked[1].text)
+        self.assertIn("consumo del turno", blocked[1].text)
+        replay = await self.submit(first_id, first, cookie=cookie)
+        self.assertEqual(replay[1].status, 200, replay[1].text)
+        self.assertTrue(replay[1].json()["already_submitted"])
+
     async def test_catalog_requires_grant_and_rejects_manual_creation(self):
         bobbin = await self.bobbin("MP1")
         bid = bobbin["id"]
