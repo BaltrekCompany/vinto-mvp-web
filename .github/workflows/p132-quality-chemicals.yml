@@ -8,9 +8,13 @@ on:
       - 'backend/app/quality/router.py'
       - 'backend/app/authz/policies.py'
       - 'backend/migrations/0037_quality_chemical_catalog.sql'
+      - 'backend/migrations/0038_p132_official_chemical_master.sql'
+      - 'backend/migrations/0039_p132_recipe_units_v2.sql'
+      - 'backend/migrations/0040_p132_recipe_material_master.sql'
       - 'backend/seed_data/forms/VINTO-P1-32.json'
       - 'backend/seed_data/manifest.json'
       - 'backend/tests/test_quality_chemical_catalog.py'
+      - 'backend/tests/test_p132_preflight_migrations.py'
       - 'backend/tests/test_quality_bobbin_authz.py'
       - 'components/vinto/quality-chemical-capture.tsx'
       - 'components/vinto/quality-bobbin-inbox.tsx'
@@ -59,12 +63,13 @@ jobs:
       - name: Install pinned backend and pytest
         run: python -m pip install -r backend/requirements.txt pytest
       - name: Compile changed quality modules
-        run: python -B -m compileall -q backend/app/quality backend/app/authz/policies.py backend/tests/test_quality_chemical_catalog.py backend/tests/test_quality_bobbin_authz.py
+        run: python -B -m compileall -q backend/app/quality backend/app/authz/policies.py backend/tests/test_quality_chemical_catalog.py backend/tests/test_quality_bobbin_authz.py backend/tests/test_p132_preflight_migrations.py
       - name: Test catalogue and P1-32 authorization, snapshots, retries and duplicates
         working-directory: backend
         run: |
           python -B -m pytest -q tests/test_quality_chemical_catalog.py
           python -B -m pytest -q tests/test_quality_bobbin_authz.py::P132ChemicalCaptureTests
+          python -B -m pytest -q tests/test_p132_preflight_migrations.py
   p132-ui:
     name: P1-32 TypeScript and frontend contract tests
     runs-on: ubuntu-24.04
