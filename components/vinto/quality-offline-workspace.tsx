@@ -5,6 +5,8 @@
  * limited to editing already prepared records on a shared device.
  */
 import {useEffect,useMemo,useRef,useState} from "react";
+import {QualityChemicalCapture} from "@/components/vinto/quality-chemical-capture";
+import {parseP132Prepared,validateP132Offline} from "@/lib/vinto/p132-machine";
 import {CandidateFormCapture} from "@/components/vinto/candidate-form-capture";
 import {QualityHumidityCapture} from "@/components/vinto/quality-humidity-capture";
 import {QualityPhysicalCapture} from "@/components/vinto/quality-physical-capture";
@@ -89,7 +91,7 @@ const validPrep=(x:unknown):x is Prepared=>{
   typeof c.machineCode==="string"&&typeof c.formCode==="string"&&
   Number.isSafeInteger(c.formVersion)&&typeof c.scopeSnapshotId==="string"&&
   typeof c.contextVersion==="string"&&
-  (x.bobbin===null||obj(x.bobbin));
+  (x.bobbin===null||obj(x.bobbin)) && (c.formCode!=="VINTO-P1-32" || (x.bobbin===null && !!parseP132Prepared(x.p132)));
 };
 
 export function QualityOfflineWorkspace({user,online,onExit}:Props){
@@ -126,7 +128,7 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
   const out=controls.map(c=>({
    id:c.item.id,formCode:c.item.formCode,machineCode:c.item.machineCode,
    bobbin:c.item.data.bobbin,
-   data:{controlStatus:c.status as string,duplicates:c.duplicates},
+   data:{controlStatus:(c.status==="editable"&&c.item.data.p132&&qualityScopeNow(c.item.data.clock)>=Date.parse(c.item.data.envelope.payload.expires_at)?"review":c.status) as string,duplicates:c.duplicates,contextLabel:c.item.data.p132?c.item.data.p132.context.work_order+" · "+c.item.data.p132.context.operating_date+" · "+c.item.data.p132.context.shift:""},
   }));
   const seen=new Set(out.map(item=>item.machineCode+"|"+item.formCode+"|"+
    (item.bobbin?.bobbin.id??"machine")));
@@ -140,7 +142,7 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
      id:"inventory|"+key,formCode:offer.formCode,machineCode:offer.machineCode,
      bobbin,data:{
       controlStatus:onlineCompleted.has(onlineCompletionKey(bobbin.bobbin.id,offer.formCode))?
-       "completed":"unprepared",duplicates:0,
+       "completed":"unprepared",duplicates:0,contextLabel:"",
      },
     });
    }
@@ -295,12 +297,12 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
      const result=await prepareAuthorizedQualityForm({
        state:unlocked,store,initialValues,
        validateComplete:(code,values)=>{normalize(code,values);},
-     },pickedOffer,bobbin);
+     },pickedOffer,bobbin,preps.map(p=>p.data));
      await refresh(unlocked);setActiveId(result.context.draftId);
      setMessage("Formulario preparado. Las mediciones están protegidas localmente.");
      return;
    }
-   if(reuse.bobbin){
+   if(reuse.bobbin||reuse.p132){
     throw new Error("Solo se permite una captura por formulario y bobina desde este dispositivo.");
    }
    // New capture while offline is allowed ONLY under the same still-valid
@@ -336,6 +338,7 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
  const port=useMemo(()=>{
   if(!active||!unlocked)return null;
   const {context,envelope}=active.data;
+  const normalizeActive=(values:Readonly<Record<string,string|boolean>>)=>{if(active.data.p132){validateP132Offline(active.data.p132,values);return values;}return normalize(context.formCode,values);};
   const gate=createOperationalCaptureGate({
    envelope,trustedPublicKeyB64url:unlocked.profile.trustedPublicKeyB64url,
    identity:unlocked.identity,
@@ -345,7 +348,7 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
   const bindings=createOperationalCaptureBindings({
    identity:unlocked.identity,key:unlocked.key,context,store,
    assertCaptureScope:gate,
-   validateComplete:values=>{normalize(context.formCode,values);},
+   validateComplete:values=>{normalizeActive(values);},
   });
   const draft:QualityDraftPort=createQualityOfflineDraftLifecycle({
    bindings,identity:unlocked.identity,draftId:context.draftId,
@@ -362,7 +365,7 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
       throw new Error("offline_preparation_changed");
     return bindings;
    },
-   normalizeDraft:(_prepared,values)=>normalize(context.formCode,values),
+   normalizeDraft:(_prepared,values)=>normalizeActive(values),
   });
   return {draft,queue,context};
  },[active,unlocked,store]);
@@ -418,8 +421,9 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
   const bobbin=active.data.bobbin;
   const top=<div className="p-3 text-sm bg-amber-50 text-amber-950" role="status">
    Formulario cifrado del operario original. Se guardará localmente y se sincronizará al volver la sesión autorizada.
-   {!current.bobbin&&<button className="ml-4 underline" onClick={()=>void prepare(active.data)}>Preparar nueva captura</button>}
+   {!current.bobbin&&!active.data.p132&&<button className="ml-4 underline" onClick={()=>void prepare(active.data)}>Preparar nueva captura</button>}
   </div>;
+  if(active.data.p132)return <>{top}<QualityChemicalCapture key={current.draftId} machineCode={current.machineCode} online={false} back={common.back} onSessionLost={common.onSessionLost} onSubmitted={()=>{setActiveId(null);setMessage("Captura cifrada pendiente de sincronización.");notifyQueued();}} offline={{data:active.data.p132,draft:port.draft,queue:port.queue,formVersion:current.formVersion,scopeSnapshotId:current.scopeSnapshotId,contextVersion:current.contextVersion}}/></>;
   if(candidateMachine)return <>{top}<CandidateFormCapture
    key={current.draftId} candidate={QUALITY_CANDIDATES[candidateMachine]}
    machine={{code:current.machineCode,name:current.machineCode}}
@@ -530,6 +534,7 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
              p.data.controlStatus==="review"?"Requiere revisión":
              p.data.controlStatus==="unprepared"?"Pendiente de preparar":"Borrador cifrado"}
           </p>
+          {p.data.contextLabel&&<p className="text-xs text-slate-600">{p.data.contextLabel}</p>}
           {p.data.duplicates>0&&<p className="text-xs text-amber-800">
            {p.data.duplicates} borrador(es) anterior(es) conservados sin eliminar.
           </p>}

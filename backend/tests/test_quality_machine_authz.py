@@ -130,8 +130,8 @@ class LivePolicyTests(unittest.TestCase):
 
     def test_finding_the_four_forms_are_enabled_in_the_code_today(self):
         """HALLAZGO: el docstring del módulo habla de política «VACÍA en la configuración real», pero el código habilita hoy P1-18/22/26/27 (CLOUD-DEP G.12-C4, QA interno, sin homologar)."""
-        self.assertEqual(machine_quality.MACHINE_QUALITY_FORM_CODES, frozenset({P118, P122, P126, P127}))
-        self.assertEqual(policy_for(OP).admitted(), frozenset({P118, P122, P126, P127}))
+        self.assertEqual(machine_quality.MACHINE_QUALITY_FORM_CODES, frozenset({P118, P122, P126, P127, "VINTO-P1-32"}))
+        self.assertEqual(policy_for(OP).admitted(), frozenset({P118, P122, P126, P127, "VINTO-P1-32"}))
 
     def test_the_engine_follows_the_constant_without_enabling_or_disabling_anything(self):
         with patch.object(machine_quality, "MACHINE_QUALITY_FORM_CODES", frozenset()):

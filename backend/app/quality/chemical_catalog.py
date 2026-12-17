@@ -34,7 +34,7 @@ def normalized_name(value: str) -> str:
 def _grant(connection, user, machine_code, *, lock=False):
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,48}", machine_code):
         raise HTTPException(422, "Maquina invalida")
-    decision = authorize(connection, user, Operation.QUALITY_BOBBIN_CAPTURE,
+    decision = authorize(connection, user, Operation.QUALITY_MACHINE_CAPTURE,
                          machine_code, FORM_CODE, lock=lock)
     if not decision.allowed or decision.grant_id is None:
         raise HTTPException(403, "Formulario de quimicos no autorizado")
@@ -88,3 +88,46 @@ def list_chemicals(machine_code: str, bobbin_id: uuid.UUID, response: Response,
         if missing := allowed - found:
             raise HTTPException(409, f"La receta tiene {len(missing)} materiales no disponibles en el maestro")
     return {"items": [{"id": str(r[0]), "code": r[1], "name": r[2], "unit": r[3]} for r in rows]}
+
+
+# P132_FIX_03: no physical bobbin is selected for a new capture.
+from app.quality import p132_machine
+from typing import Any
+
+class MachineChemicalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    capture_id: uuid.UUID
+    assignment_id: uuid.UUID
+    form_code: str
+    device_key: uuid.UUID
+    values: dict[str, Any]
+
+@router.get("/machines/{machine_code}")
+def machine_recipe(machine_code: str, response: Response,
+                   user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)),
+                   connection=Depends(get_connection)):
+    response.headers["Cache-Control"]="private, no-store"
+    with connection.transaction():
+        connection.execute("SET TRANSACTION READ ONLY")
+        p132_machine.grant(connection,user,machine_code)
+        return p132_machine.context_and_recipe(connection,user,machine_code)
+
+@router.post("/machines/{machine_code}/captures")
+def machine_chemical_capture(machine_code: str, body: MachineChemicalIn, response: Response,
+                         user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)),
+                         connection=Depends(get_connection)):
+    if body.form_code != FORM_CODE:
+        raise HTTPException(422,"Formulario inválido")
+    result=p132_machine.submit(connection,user,machine_code,capture_id=body.capture_id,
+        assignment_id=body.assignment_id,device_key=body.device_key,values=body.values)
+    response.status_code=201 if result["created"] else 200
+    return result
+
+@router.get("/machines/{machine_code}/captures")
+def machine_chemical_history(machine_code: str, response: Response,
+                         user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)),
+                         connection=Depends(get_connection)):
+    response.headers["Cache-Control"]="private, no-store"
+    with connection.transaction():
+        connection.execute("SET TRANSACTION READ ONLY")
+        return p132_machine.history(connection,user,machine_code)

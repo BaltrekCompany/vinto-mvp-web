@@ -58,8 +58,8 @@ SELECT c.id,
 LEFT JOIN vinto_txn.capture_detail d ON d.capture_id = c.id AND d.field_definition_id = fd.id AND d.group_row_id IS NULL
 WHERE c.operating_date""").replace("  AND f.code = %s\n","  AND f.code = %s\nGROUP BY c.id\n") + " ORDER BY c.id"
 
-# P1-32 is recorded against a physical bobbin; the origin F3 supplies its OT,
-# product and operational shift. Its quantities must never be added across UMs.
+# P1-32 uses its own persisted assignment/shift/date (historical bobbin captures
+# have the same immutable context as their F3). Never sum across UMs.
 RECIPE_CONSUMPTION_SQL = """
 SELECT c.id, sh.code, sh.name, ar.code, av.description,
        MAX(d.value_text) FILTER (WHERE fd.key='codigo_de_insumo') AS material_code,
@@ -71,22 +71,20 @@ SELECT c.id, sh.code, sh.name, ar.code, av.description,
 FROM vinto_txn.capture c
 JOIN vinto_config.form_version fv ON fv.id=c.form_version_id AND fv.area='quality'
 JOIN vinto_config.form f ON f.id=fv.form_id AND f.code='VINTO-P1-32'
-JOIN vinto_txn.bobbin b ON b.id=c.bobbin_id
-JOIN vinto_txn.capture origin ON origin.id=b.source_capture_id
-JOIN vinto_txn.assignment ass ON ass.id=origin.assignment_id
+JOIN vinto_txn.assignment ass ON ass.id=c.assignment_id
 JOIN vinto_txn.work_order_line wol ON wol.id=ass.work_order_line_id
 JOIN vinto_txn.work_order_version wov ON wov.id=wol.work_order_version_id
 JOIN vinto_txn.work_order wo ON wo.id=wov.work_order_id
 JOIN vinto_master.article_version av ON av.id=wol.article_version_id
 JOIN vinto_master.article ar ON ar.id=av.article_id
-JOIN vinto_master.machine m ON m.id=b.machine_id
+JOIN vinto_master.machine m ON m.id=c.machine_id
 JOIN vinto_master.sector sec ON sec.id=m.sector_id
-JOIN vinto_config.shift_schedule sch ON sch.id=origin.shift_schedule_id
+JOIN vinto_config.shift_schedule sch ON sch.id=c.shift_schedule_id
 JOIN vinto_config.shift sh ON sh.id=sch.shift_id
 JOIN vinto_txn.capture_group_row gr ON gr.capture_id=c.id AND gr.form_version_id=c.form_version_id
 JOIN vinto_txn.capture_detail d ON d.capture_id=c.id AND d.group_row_id=gr.id
 JOIN vinto_config.field_definition fd ON fd.id=d.field_definition_id
-WHERE origin.operating_date=%s AND m.code=%s AND sec.code=ANY(%s)
+WHERE c.operating_date=%s AND m.code=%s AND sec.code=ANY(%s)
   AND wo.qa_retired IS FALSE AND c.status IN ('submitted','closed')
   AND fd.key=ANY(ARRAY['codigo_de_insumo','insumo_quimico','unidad_medida','consumo_turno_um','consumo_turno_kg'])
 GROUP BY c.id, sh.code, sh.name, ar.code, av.description, gr.id, fv.version_number

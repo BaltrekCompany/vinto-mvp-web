@@ -1,9 +1,15 @@
-name: P1-32 Quality chemicals and bobbin captures
+name: P1-32 Quality chemicals and P1-11 offline
 on:
   pull_request:
     paths:
       - '.github/workflows/p132-quality-chemicals.yml'
       - 'backend/app/quality/chemical_catalog.py'
+      - 'backend/app/quality/p132_machine.py'
+      - 'components/vinto/p111-recipe-rows.tsx'
+      - 'components/vinto/foff-conversion-workspace.tsx'
+      - 'lib/vinto/p132-machine.ts'
+      - 'lib/vinto/p111-offline.ts'
+      - 'scripts/p111-offline-recipe.test.mjs'
       - 'backend/app/quality/capture_service.py'
       - 'backend/app/quality/router.py'
       - 'backend/app/authz/policies.py'
@@ -28,7 +34,7 @@ permissions:
   contents: read
 jobs:
   p132-pg17:
-    name: P1-32 permissions, chemicals and bobbin captures (isolated PG17)
+    name: P1-32 permissions, recipes and machine captures (isolated PG17)
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     services:
@@ -86,6 +92,6 @@ jobs:
           npm install -g pnpm@11.25.0
           pnpm install --frozen-lockfile
       - name: Verify P1-32 guards
-        run: node --test scripts/p132-quality-chemicals-ui.test.mjs
+        run: node --test scripts/p132-quality-chemicals-ui.test.mjs scripts/p111-offline-recipe.test.mjs scripts/p1-11-v3.test.mjs
       - name: TypeScript check
         run: pnpm exec tsc --noEmit

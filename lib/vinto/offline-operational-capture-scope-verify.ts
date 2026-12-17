@@ -20,7 +20,7 @@ const B64URL=/^[A-Za-z0-9_-]+$/;
 const DATE=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const MACHINE=/^[A-Za-z0-9_.-]{1,48}$/;
 const DAY_MS=24*60*60*1000;
-const MACHINE_FORMS=new Set(["VINTO-P1-18","VINTO-P1-22","VINTO-P1-26","VINTO-P1-27"]);
+const MACHINE_FORMS=new Set(["VINTO-P1-18","VINTO-P1-22","VINTO-P1-26","VINTO-P1-27","VINTO-P1-32"]);
 const BOBBIN_FORMS=new Set(["VINTO-P1-19","VINTO-P1-20","VINTO-P1-21","VINTO-P1-24","VINTO-P1-25","VINTO-P1-28"]);
 type FormScope=Readonly<{
  machine_code:string;form_code:string;form_version:number;

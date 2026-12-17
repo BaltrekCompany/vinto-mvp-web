@@ -211,7 +211,7 @@ def available_bobbin_forms(connection, *, sectors, user=None) -> list[dict]:
     """Formularios por bobina F3 o madre P1-07, publicados y elegibles en cada máquina; no se confiere acceso automáticamente."""
     from app.authz.policies import Operation
     return available_quality_forms(connection, sectors, BOBBIN_CANDIDATE_FORM_CODES & ENABLED_BOBBIN_CANDIDATE_FORM_CODES, user=user, operation=Operation.QUALITY_BOBBIN_CAPTURE,
-                                   extra_codes=CENTRAL_BOBBIN_FORM_CODES | CHEMICAL_BOBBIN_FORM_CODES)
+                                   extra_codes=CENTRAL_BOBBIN_FORM_CODES)
 
 
 def _check_declared_bobbin(connection, form_code, bobbin_id, clean, fields):

@@ -37,7 +37,7 @@ export function validOperationalDraft(x:unknown):x is OperationalDraftRow {
   const d=x as Record<string,unknown>;
   return typeof d.id==="string"&&UUID.test(d.id)&&typeof d.ownerId==="string"&&UUID.test(d.ownerId)&&
     typeof d.deviceKey==="string"&&UUID.test(d.deviceKey)&&Number.isSafeInteger(d.revision)&&(d.revision as number)>0&&
-    typeof d.machineCode==="string"&&d.machineCode.length>0&&typeof d.formCode==="string"&&/^VINTO-P1-(18|19|20|21|22|24|25|26|27|28)$/.test(d.formCode)&&
+    typeof d.machineCode==="string"&&d.machineCode.length>0&&typeof d.formCode==="string"&&/^VINTO-P1-(18|19|20|21|22|24|25|26|27|28|32)$/.test(d.formCode)&&
     Number.isSafeInteger(d.formVersion)&&(d.formVersion as number)>0&&
     typeof d.scopeSnapshotId==="string"&&UUID.test(d.scopeSnapshotId)&&
     typeof d.contextVersion==="string"&&d.contextVersion.length>0&&
