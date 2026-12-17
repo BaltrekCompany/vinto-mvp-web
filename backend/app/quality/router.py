@@ -57,6 +57,8 @@ _CAPTURE_ERRORS = {
 def submit_quality_capture(bobbin_id: str, body: QualityCaptureIn, response: Response,
                            user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)), connection=Depends(get_connection)):
     """201 si se creó; 200 con already_submitted si es un reintento idéntico (idempotente por capture_id). No toca quality_release."""
+    if body.form_code == capture_service.P132_FORM:
+        raise HTTPException(422, "P1-32 se registra exclusivamente por máquina")
     request_id = str(uuid.uuid4())
     # No cambiar el gate legado de F3. Las madres P1-07 son una superficie
     # NUEVA: autorización efectiva ENFORCE obligatoria, independientemente del
@@ -94,7 +96,7 @@ def list_bobbin_quality_captures(bobbin_id: str, form_code: str | None = Query(d
             return True
         machine = capture.machine_code
         if machine not in allowed:
-            decision = authorize(connection, user, Operation.QUALITY_BOBBIN_CAPTURE, machine, capture_service.P132_FORM, lock=False)
+            decision = authorize(connection, user, Operation.QUALITY_MACHINE_CAPTURE, machine, capture_service.P132_FORM, lock=False)
             allowed[machine] = decision.allowed and decision.grant_id is not None
         return allowed[machine]
     if form_code == capture_service.P132_FORM and any(not visible(v) for v in captures):
@@ -106,7 +108,7 @@ def list_bobbin_quality_captures(bobbin_id: str, form_code: str | None = Query(d
 def get_quality_capture(capture_id: str, user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)), connection=Depends(get_connection)):
     capture = capture_service.get_quality_capture(connection, capture_id, sectors=user.sectors)
     if capture.form_code == capture_service.P132_FORM:
-        decision = authorize(connection, user, Operation.QUALITY_BOBBIN_CAPTURE, capture.machine_code, capture_service.P132_FORM, lock=False)
+        decision = authorize(connection, user, Operation.QUALITY_MACHINE_CAPTURE, capture.machine_code, capture_service.P132_FORM, lock=False)
         if not decision.allowed or decision.grant_id is None:
             raise HTTPException(404, "Captura no encontrada")
     return quality_capture_out(capture)

@@ -1,3 +1,4 @@
+import {parseP132Prepared,initialP132Draft,validateP132Offline,type P132Prepared} from "./p132-machine";
 /**
  * One shared, idempotent path for automatic and manually requested Quality
  * preparations. Machine forms need no bobbin. Bobbin forms are prepared only
@@ -19,7 +20,7 @@ export type OfflinePreparedForm=Readonly<{
  context:OperationalFormContext;
  envelope:CaptureScopeEnvelope;
  bobbin:QualityBobbinInboxItem|null;
- clock:QualityOfflineClock;
+ clock:QualityOfflineClock; p132?:P132Prepared;
 }>;
 export type QualityPreparationIdentity=Readonly<{
  profile:OfflineLocalProfile;
@@ -37,6 +38,7 @@ export function matchingQualityPreparation(
  list:readonly OfflinePreparedForm[],offer:OfflineFormOffer,
  bobbin:QualityBobbinInboxItem|null,
 ):boolean{
+ if(offer.formCode==="VINTO-P1-32")return false; // evaluated against fresh authorized assignment below
  return list.some(p=>p.context.formCode===offer.formCode&&
    p.context.machineCode===offer.machineCode&&
    (p.context.bobbin?.bobbin_id??null)===(bobbin?.bobbin.id??null));
@@ -44,7 +46,7 @@ export function matchingQualityPreparation(
 
 export async function prepareAuthorizedQualityForm(
  deps:QualityPreparationDeps,offer:OfflineFormOffer,
- bobbin:QualityBobbinInboxItem|null,
+ bobbin:QualityBobbinInboxItem|null, existing:readonly OfflinePreparedForm[]=[],
 ):Promise<OfflinePreparedForm>{
  if(offer.kind==="bobbin"&&(!bobbin||bobbin.bobbin.machine.code!==offer.machineCode))
    throw new Error("offline_quality_bobbin_required");
@@ -53,6 +55,12 @@ export async function prepareAuthorizedQualityForm(
    deps.state.identity.deviceKey,offer.machineCode,offer.formCode,bobbin?.bobbin.id);
  if(result.context.formVersion!==offer.formVersion)
    throw new Error("offline_quality_version_changed");
+ const p132=offer.formCode==="VINTO-P1-32"?parseP132Prepared(result.context.p132):undefined;
+ if(offer.formCode==="VINTO-P1-32"&&!p132)throw new Error("offline_p132_context_missing");
+ if(p132){
+  const prior=existing.find(p=>p.p132?.context.assignment_id===p132.context.assignment_id&&p.context.machineCode===offer.machineCode&&p.context.formCode===offer.formCode&&p.context.formVersion===offer.formVersion);
+  if(prior){if(qualityScopeNow(prior.clock)>=Date.parse(prior.envelope.payload.expires_at))throw new Error("P1-32 preparado para esta línea: autorización vencida; conservar borrador para revisión.");return prior;} // preserve original encrypted draft and ticket; no duplicate
+ }
  const envelope=result.envelope;
  const clock=validateQualityServerClock(envelope,{
    serverDateMs:result.serverDateMs,clientReceivedAtMs:result.serverReceivedAtMs,
@@ -75,14 +83,14 @@ export async function prepareAuthorizedQualityForm(
  const prepared=await prepareQualityDevice({
    identity:deps.state.identity,key:deps.state.key,context,
    captureAuthority:gate,store:deps.store,
-   validateComplete:values=>deps.validateComplete(context.formCode,values),
+   validateComplete:values=>p132?validateP132Offline(p132,values):deps.validateComplete(context.formCode,values),
  });
- await prepared.draft.prepare(deps.initialValues(context.formCode,bobbin));
- const payload:OfflinePreparedForm={context,envelope,bobbin,clock};
+ await prepared.draft.prepare(p132?initialP132Draft(p132):deps.initialValues(context.formCode,bobbin));
+ const payload:OfflinePreparedForm={context,envelope,bobbin,clock,...(p132?{p132}:{})};
  await saveOfflinePreparation(deps.state.identity,deps.state.key,{
    draftId:context.draftId,scopeSnapshotId:context.scopeSnapshotId,
    formCode:context.formCode,formVersion:context.formVersion,
-   machineCode:context.machineCode,payload:{context,envelope,bobbin,clock},
+   machineCode:context.machineCode,payload:{...payload},
  });
  return payload;
 }
@@ -139,8 +147,8 @@ export async function autoPrepareQualityForms(
    skipped++;
   }else{
    try{
-    const preparedForm=await prepareAuthorizedQualityForm(deps,offer,bobbin);
-    saved.push(preparedForm);prepared++;
+    const preparedForm=await prepareAuthorizedQualityForm(deps,offer,bobbin,saved);
+    if(saved.includes(preparedForm))skipped++;else{saved.push(preparedForm);prepared++;}
    }catch(error){
     failed.push(description+": "+(error instanceof Error?error.message:"preparación fallida"));
    }

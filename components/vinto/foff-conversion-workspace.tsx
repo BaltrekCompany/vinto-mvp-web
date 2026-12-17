@@ -9,6 +9,8 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {getDeviceKey} from "@/lib/vinto/device";
 import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
+import {P111RecipeRows} from "@/components/vinto/p111-recipe-rows";
+import {p111OfflineDraft,normalizeP111Offline} from "@/lib/vinto/p111-offline";
 import {materialOptionsFor} from "@/lib/vinto/p1-11-v3";
 import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
 import {listConversionOfflineProfiles,type ConversionOfflineProfile} from "@/lib/vinto/foff-conversion-profile";
@@ -145,7 +147,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
       // Historical envelopes remain cryptographically verifiable after expiry.
       // The backend will accept an expired submission as a durable 202 review,
       // never as an operational capture. Client clock is not shift authority.
-      const normalized=normalizeConversionValues(definition,valuesRef.current,recipe);
+      const normalized=p111Special?normalizeP111Offline(definition,valuesRef.current,opened.articleCode,recipe):normalizeConversionValues(definition,valuesRef.current,recipe);
       await save(valuesRef.current);
       await enqueueConversionCapture({
         identity,key,captureId,preparation,captureAuthority:capture,
@@ -185,10 +187,13 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   const recipeLabels=Object.fromEntries(materialOptionsFor(opened.articleCode).map(item=>[item.code,item.name]));
   const signedLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
     ?Object.fromEntries(Object.entries(references.references.recipe_material_labels).filter((entry):entry is [string,string]=>typeof entry[1]==="string")):{};
-  const materialLabels:Readonly<Record<string,string>>={...signedLabels,...recipeLabels};
+  const materialLabels:Readonly<Record<string,string>>={...recipeLabels,...signedLabels};
   const recipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
 
+  const p111Special=row.formCode==="VINTO-P1-11"&&row.formVersion===4;
+  let p111Draft:ReturnType<typeof p111OfflineDraft>|null=null;
+  if(p111Special){try{p111Draft=p111OfflineDraft(draft);}catch{/* do not replace incompatible saved draft */}}
   const alreadyQueued=pending.some(x=>x.captureId===captureId);
   const newCapture=async()=>{
     if(!alreadyQueued||saving||dirty)return;
@@ -251,6 +256,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     <p className="text-sm text-slate-600">Asignación {row.assignmentId}. Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
     {initializing?<p role="status">Abriendo borrador cifrado…</p>:<>
       {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Puedes iniciar una nueva captura con esta preparación, sin perder el envío anterior.</p>}
+      {p111Special ? (p111Draft ? <div className="space-y-3"><P111RecipeRows rows={p111Draft.groups.bobinas} materials={recipe.map(code=>({code,name:materialLabels[code]??code}))} productCode={opened.articleCode} locked={alreadyQueued||saving} errors={[]} updateCell={(rowKey,key,value)=>{const rows=p111Draft!.groups.bobinas.map(r=>r.rowKey===rowKey?{...r.cells,[key]:value}:r.cells);editGroup("bobinas",rows);}}/><label className="block text-sm font-semibold">Observaciones (opcional)<textarea className="mt-2 w-full rounded border p-3" value={p111Draft.observaciones} disabled={alreadyQueued} onChange={e=>setSimple("observaciones",e.target.value)}/></label></div>:<p role="alert">Borrador P1-11 incompatible. Se conserva sin modificar.</p>) : <>
       <div className="grid gap-3 sm:grid-cols-2">
         {definition.fields.filter(f=>f.group_id===null).map(f=>
           <Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
@@ -274,6 +280,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
             <Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" size="sm" disabled={alreadyQueued} onClick={()=>editGroup(g.code,[...rows,{}])}>Añadir fila</Button>}
         </div>;
       })}
+      </>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900" disabled={saving||alreadyQueued} onClick={()=>void save(valuesRef.current)
           .then(()=>{setDirty(false);setMessage("Borrador cifrado guardado.");})

@@ -211,16 +211,17 @@ class P132ChemicalCaptureTests(GateCase):
                 "insumo_quimico": item["name"], "unidad_medida": item["unit"],
                 "consumo_turno_um": "1.000",
             }]}}
-        first = self.body(form="VINTO-P1-32", values=values())
-        response = await self.submit(first_id, first, cookie=cookie)
-        self.assertEqual(response[1].status, 201, response[1].text)
-        duplicate = self.body(form="VINTO-P1-32", values=values())
-        blocked = await self.submit(second_id, duplicate, cookie=cookie)
-        self.assertEqual(blocked[1].status, 422, blocked[1].text)
-        self.assertIn("consumo del turno", blocked[1].text)
-        replay = await self.submit(first_id, first, cookie=cookie)
-        self.assertEqual(replay[1].status, 200, replay[1].text)
-        self.assertTrue(replay[1].json()["already_submitted"])
+        first = {**self.body(form="VINTO-P1-32", values=values()),"assignment_id":str(assignment)}
+        endpoint="/api/quality/chemicals/machines/MP1/captures"
+        response=await call("POST",endpoint,json_body=first,cookie=cookie)
+        self.assertEqual(response.status,201,response.text)
+        duplicate=await call("POST",endpoint,json_body={**first,"capture_id":str(uuid4())},cookie=cookie)
+        self.assertEqual(duplicate.status,409,duplicate.text)
+        old=await self.submit(second_id,self.body(form="VINTO-P1-32",values=values()),cookie=cookie)
+        self.assertEqual(old[1].status,422,old[1].text)
+        replay=await call("POST",endpoint,json_body=first,cookie=cookie)
+        self.assertEqual(replay.status,200,replay.text)
+        self.assertTrue(replay.json()["already_submitted"])
 
     async def test_catalog_requires_grant_and_rejects_manual_creation(self):
         bobbin = await self.bobbin("MP1")
@@ -262,22 +263,22 @@ class P132ChemicalCaptureTests(GateCase):
 
 class LivePolicyTests(unittest.TestCase):
     def test_the_engine_policy_is_exactly_the_live_service_policy(self):
-        self.assertEqual(policy_for(OP).admitted(), frozenset(quality._allowed_codes()))
+        self.assertEqual(policy_for(OP).admitted(), frozenset(quality._allowed_codes()) - {"VINTO-P1-32"})
         self.assertEqual(policy_for(OP).permission, "quality.capture")
 
     def test_finding_the_four_candidates_are_enabled_in_the_code_today(self):
         """HALLAZGO para validación funcional: comentarios históricos hablan de candidatos deshabilitados/«vacío en producción», pero el código HABILITA hoy P1-21/24/25/28."""
         self.assertEqual(quality.ENABLED_BOBBIN_CANDIDATE_FORM_CODES, quality.BOBBIN_CANDIDATE_FORM_CODES)
-        self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P121, P124, P125, P128, "VINTO-P1-32"}))
+        self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P121, P124, P125, P128}))
 
     def test_the_engine_follows_the_constants_without_enabling_or_disabling_anything(self):
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset()):
-            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, "VINTO-P1-32"}))
+            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120}))
             self.assertEqual(quality._allowed_codes(), [P119, P120, "VINTO-P1-32"])
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({P128})):
-            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P128, "VINTO-P1-32"}))
+            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P128}))
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({"VINTO-P1-99"})):  # un código no candidato no se cuela
-            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, "VINTO-P1-32"}))
+            self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120}))
 
     def test_forms_of_other_routes_are_not_admitted(self):
         admitted = policy_for(OP).admitted()

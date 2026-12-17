@@ -33,7 +33,7 @@ def capture_policies(form_code, area) -> list[str]:
     if area == "production" and form_code in capture_service.CENTRAL_FORM_CODES:
         policies.append(POLICY_PRODUCTION_CENTRAL)
     if area == "quality":
-        bobbin = set(quality_capture_service.CENTRAL_BOBBIN_FORM_CODES) | set(quality_capture_service.CHEMICAL_BOBBIN_FORM_CODES) | (set(quality_capture_service.BOBBIN_CANDIDATE_FORM_CODES) & set(quality_capture_service.ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
+        bobbin = set(quality_capture_service.CENTRAL_BOBBIN_FORM_CODES) | (set(quality_capture_service.BOBBIN_CANDIDATE_FORM_CODES) & set(quality_capture_service.ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
         if form_code in bobbin:
             policies.append(POLICY_QUALITY_BY_BOBBIN)
         if form_code in machine_capture_service.MACHINE_QUALITY_FORM_CODES:

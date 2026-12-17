@@ -3,6 +3,9 @@ All databases here are disposable *_test. Never access production.
 """
 import contextlib
 import io
+import hashlib
+import json
+from app.quality.offline_capture_scope import _canonical
 import unittest
 from uuid import uuid4
 from unittest.mock import patch
@@ -111,7 +114,7 @@ class P132ProductionLikeMigrationTests(unittest.IsolatedAsyncioTestCase):
             machine_code="MP1", form_code="VINTO-P1-32",
             actor_id=users["DATA_BALTREK"].user_id,
         )
-        with patch.object(settings, "database_url", SecretStr(database_url(self.name))):
+        with patch.object(settings, "database_url", SecretStr(database_url(self.name))), patch.object(settings, "offline_quality_capture_enabled", True), patch.object(settings, "offline_quality_signing_seed_hex", SecretStr("ab"*32)):
             cookies = {}
             for profile in ("JEFATURA", "SUPERVISION", "OPERACION", "CALIDAD"):
                 reply = await call(
@@ -140,7 +143,7 @@ class P132ProductionLikeMigrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(bobbin.status, 201, bobbin.text)
             bid = bobbin.json()["bobbin"]["id"]
             catalog = await call(
-                "GET", f"/api/quality/chemicals?machine_code=MP1&bobbin_id={bid}",
+                "GET", "/api/quality/chemicals/machines/MP1",
                 cookie=cookies["CALIDAD"],
             )
             self.assertEqual(catalog.status, 200, catalog.text)
@@ -148,6 +151,7 @@ class P132ProductionLikeMigrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(record["unit"], "KG")
             payload = {
                 "capture_id": str(uuid4()),
+                "assignment_id":active.json()["assignment"]["id"],
                 "form_code": "VINTO-P1-32",
                 "device_key": str(uuid4()),
                 "values": {"_groups": {"quimicos": [{
@@ -156,9 +160,32 @@ class P132ProductionLikeMigrationTests(unittest.IsolatedAsyncioTestCase):
                     "consumo_turno_um": "1.250",
                 }]}},
             }
-            endpoint = f"/api/quality/bobbins/{bid}/captures"
+            endpoint = "/api/quality/chemicals/machines/MP1/captures"
+            # Actual offline receiver using the same production assignment, signed recipe and author.
+            device = payload["device_key"]
+            enrolled = await call("POST", "/api/offline/quality/enroll", cookie=cookies["CALIDAD"], json_body={"device_key":device})
+            self.assertEqual(enrolled.status, 200, enrolled.text)
+            prepared = await call("POST", "/api/offline/quality/capture-authority", cookie=cookies["CALIDAD"],
+                                  json_body={"device_key":device,"form_code":"VINTO-P1-32","machine_code":"MP1"})
+            self.assertEqual(prepared.status, 200, prepared.text)
+            context = prepared.json()["context"]
+            raw = {"synthetic":False,"payload":{"p132_ticket":context["p132"]["ticket"],
+                    "p132_values":json.dumps({"notes":"","rows":{record["id"]:{"flow":"","usage":"1.250"}}})}}
+            offline_body = {"capture_id":payload["capture_id"],"author_user_id":str(users["CALIDAD"].user_id),
+               "device_key":device,"form_code":"VINTO-P1-32","form_version":2,"machine_code":"MP1",
+               "scope_snapshot_id":context["scopeSnapshotId"],"context_version":context["contextVersion"],
+               "payload":raw,"payload_sha256":hashlib.sha256(_canonical(raw)).hexdigest()}
+            received = await call("POST","/api/offline/captures",cookie=cookies["CALIDAD"],json_body=offline_body)
+            self.assertEqual(received.status,201,received.text)
+            self.assertTrue(received.json()["operational_registered"])
+            again = await call("POST","/api/offline/captures",cookie=cookies["CALIDAD"],json_body=offline_body)
+            self.assertEqual(again.status,200,again.text)
             submitted = await call("POST", endpoint, json_body=payload, cookie=cookies["CALIDAD"])
-            self.assertEqual(submitted.status, 201, submitted.text)
+            self.assertEqual(submitted.status, 200, submitted.text)
+            self.assertEqual(c.execute("SELECT bobbin_id FROM vinto_txn.capture WHERE id=%s",(payload["capture_id"],)).fetchone(),(None,))
+            duplicate = await call("POST", endpoint, json_body={**payload,"capture_id":str(uuid4())}, cookie=cookies["CALIDAD"])
+            self.assertEqual(duplicate.status,409,duplicate.text)
+            self.assertEqual((await call("GET","/api/quality/chemicals/machines/MP3",cookie=cookies["CALIDAD"])).status,403)
             self.assertEqual(submitted.json()["capture"]["form"]["version_number"], 2)
             values = submitted.json()["capture"]["values"]["_groups"]["quimicos"]
             self.assertEqual(values[0]["unidad_medida"], "KG")

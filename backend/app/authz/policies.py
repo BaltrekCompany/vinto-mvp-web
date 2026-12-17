@@ -44,7 +44,7 @@ def _bobbin_f3() -> frozenset:
 
 def _quality_by_bobbin() -> frozenset:
     from app.quality import capture_service as quality
-    return frozenset(quality.CENTRAL_BOBBIN_FORM_CODES) | frozenset(quality.CHEMICAL_BOBBIN_FORM_CODES) | (frozenset(quality.BOBBIN_CANDIDATE_FORM_CODES) & frozenset(quality.ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
+    return frozenset(quality.CENTRAL_BOBBIN_FORM_CODES) | (frozenset(quality.BOBBIN_CANDIDATE_FORM_CODES) & frozenset(quality.ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
 
 
 def _rewinding_export() -> frozenset:
