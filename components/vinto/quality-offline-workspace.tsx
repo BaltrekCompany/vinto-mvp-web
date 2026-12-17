@@ -302,8 +302,11 @@ export function QualityOfflineWorkspace({user,online,onExit}:Props){
      setMessage("Formulario preparado. Las mediciones están protegidas localmente.");
      return;
    }
-   if(reuse.bobbin||reuse.p132){
+   if(reuse.bobbin){
     throw new Error("Solo se permite una captura por formulario y bobina desde este dispositivo.");
+   }
+   if(reuse.p132){
+    throw new Error("Solo se permite una captura P1-32 por máquina, producto y turno.");
    }
    // New capture while offline is allowed ONLY under the same still-valid
    // signed authority and identical machine/bobbin context.

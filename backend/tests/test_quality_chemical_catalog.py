@@ -89,7 +89,14 @@ class ChemicalCatalogueTests(unittest.TestCase):
 
     def test_read_only_endpoint_has_no_creation_route(self):
         from app.quality.chemical_catalog import router
-        assert all("POST" not in route.methods for route in router.routes)
+        # FIX03 adds a capture POST, not a material creation/mutation API.
+        # Retain an exact allowlist: catalogue endpoints are strictly GET-only.
+        writes = {(route.path, method) for route in router.routes
+                  for method in route.methods if method not in {"GET", "HEAD", "OPTIONS"}}
+        self.assertEqual(writes, {("/api/quality/chemicals/machines/{machine_code}/captures", "POST")})
+        for path in ("/api/quality/chemicals", "/api/quality/chemicals/machines/{machine_code}"):
+            self.assertEqual({method for route in router.routes if route.path == path
+                              for method in route.methods}, {"GET"})
 
     def test_p132_reference_definition_and_manifest(self):
         from app.seed.bundle import compute_definition_checksum

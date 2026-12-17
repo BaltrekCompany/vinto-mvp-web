@@ -22,7 +22,8 @@ const ack=(v:unknown)=>{
 export function QualityChemicalCapture(props:Props){
  const [data,setData]=useState<P132Data|null>(props.offline?.data??null);
  const [error,setError]=useState("");
- const sessionLost=useRef(props.onSessionLost);sessionLost.current=props.onSessionLost;
+ const sessionLost=useRef(props.onSessionLost);
+ useEffect(()=>{sessionLost.current=props.onSessionLost;},[props.onSessionLost]);
  useEffect(()=>{
   if(props.offline||!props.online)return;
   const live=beginSessionOperation();let cancelled=false;
