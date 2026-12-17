@@ -28,9 +28,12 @@ class OfflineAuthorityEndpointTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 503)
 
     def test_release_actions_cannot_be_signed_as_quality_capture(self):
-        self.assertEqual(set(FORM_OPERATION.values()), {
-            "quality_machine_capture", "quality_bobbin_capture"})
-        self.assertEqual(len(FORM_OPERATION), 10)
+        # Only these published capture forms may be signed; no release,
+        # rejection or other action. P1-32 is a machine control, not a bobbin.
+        self.assertEqual(FORM_OPERATION, {
+            **{f"VINTO-P1-{n}": "quality_machine_capture" for n in (18, 22, 26, 27, 32)},
+            **{f"VINTO-P1-{n}": "quality_bobbin_capture" for n in (19, 20, 21, 24, 25, 28)},
+        })
 
 
 if __name__ == "__main__":
