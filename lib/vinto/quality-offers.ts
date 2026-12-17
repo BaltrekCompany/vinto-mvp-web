@@ -10,7 +10,7 @@ const screenOf = (code: string): QualityCandidateScreen | null => QUALITY_SCREEN
 
 // Máquinas del alcance que tienen al menos una pantalla ofrecida (en el orden del backend).
 export function qualityMachines(availability: Availability): MachineAvailability[] {
-    return availability.sectors.flatMap((s) => s.machines).filter((m) => m.forms.some((f) => screenOf(f.code) !== null));
+    return availability.sectors.flatMap((s) => s.machines).filter((m) => m.forms.some((f) => screenOf(f.code) !== null || f.code === "VINTO-P1-32"));
 }
 
 // Pantallas de control por máquina que el backend publica para ESTA máquina.

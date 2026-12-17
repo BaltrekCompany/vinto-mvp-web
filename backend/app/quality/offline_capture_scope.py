@@ -19,7 +19,7 @@ DOMAIN = b"VINTO-OFFLINE-CAPTURE-SCOPE-V1\x00"
 UUID4 = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 MACHINE = re.compile(r"^[A-Za-z0-9_.-]{1,48}$")
 FORM_OPERATION = {
-    **{f"VINTO-P1-{n}": "quality_machine_capture" for n in (18,22,26,27)},
+    **{f"VINTO-P1-{n}": "quality_machine_capture" for n in (18,22,26,27,32)},
     **{f"VINTO-P1-{n}": "quality_bobbin_capture" for n in (19,20,21,24,25,28)},
 }
 

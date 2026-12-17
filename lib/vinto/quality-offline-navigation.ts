@@ -53,12 +53,13 @@ export function groupOfflinePreparedForms<T>(
        items:[],
      }:{
        key,kind,title:"Máquina "+item.machineCode,
-       subtitle:"Controles generales · sin bobina ni OT",
+       subtitle:"Controles por máquina · sin bobina ni OT",
        items:[],
      };
      result.set(key,group);
    }
    group.items.push(item);
+   if(item.formCode==="VINTO-P1-32")group.subtitle="Controles por máquina · P1-32 asociado a la OT vigente, sin bobina";
  }
  return [...result.values()].sort((a,b)=>
    (a.kind===b.kind?a.title.localeCompare(b.title,"es",{numeric:true}):
@@ -76,6 +77,7 @@ const LABELS:Readonly<Record<string,string>>={
  "VINTO-P1-26":"Medición de secos",
  "VINTO-P1-27":"Análisis de agua para caldero",
  "VINTO-P1-28":"Registro de bobinas rechazadas",
+ "VINTO-P1-32":"Consumo de químicos",
 };
 /** Server catalog is preferred; static official titles are only UI fallback
  * when the original shell is reopened offline.
@@ -83,6 +85,7 @@ const LABELS:Readonly<Record<string,string>>={
 export function offlineFormTitle(
  code:string,machineCode:string,offers:readonly OfflineFormOffer[],
 ):string{
+ if(code==="VINTO-P1-32")return LABELS[code];
  return offers.find(x=>x.machineCode===machineCode&&x.formCode===code)?.name
    ||LABELS[code]||code;
 }

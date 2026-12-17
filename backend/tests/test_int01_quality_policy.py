@@ -108,7 +108,7 @@ class ShippedPolicyTests(Base):
         self.assertEqual(SHIPPED_ENABLED, frozenset({"VINTO-P1-21", "VINTO-P1-24", "VINTO-P1-25", "VINTO-P1-28"}))
         self.assertEqual(SHIPPED_MACHINE, frozenset({"VINTO-P1-18", "VINTO-P1-22", "VINTO-P1-26", "VINTO-P1-27"}))
         self.assertEqual(SHIPPED_BOBBIN_CANDIDATE_CODES, frozenset({"VINTO-P1-21", "VINTO-P1-24", "VINTO-P1-25", "VINTO-P1-28"}))
-        self.assertEqual(_quality_service._allowed_codes(), ["VINTO-P1-19", "VINTO-P1-20", "VINTO-P1-21", "VINTO-P1-24", "VINTO-P1-25", "VINTO-P1-28"])
+        self.assertEqual(_quality_service._allowed_codes(), ["VINTO-P1-19", "VINTO-P1-20", "VINTO-P1-21", "VINTO-P1-24", "VINTO-P1-25", "VINTO-P1-28", "VINTO-P1-32"])
         self.assertEqual(self.scalar("SELECT count(*) FROM vinto_txn.quality_release WHERE status <> 'pending'"), 0)
 
 

@@ -123,7 +123,7 @@ class MachineBase(unittest.IsolatedAsyncioTestCase):
 
 class P118ConfigurationTests(MachineBase):
     async def test_the_shipped_configuration_is_unchanged_and_the_form_is_unreachable_without_the_test_policy(self):
-        self.assertEqual(SHIPPED_MACHINE_POLICY, frozenset({"VINTO-P1-18", "VINTO-P1-22", "VINTO-P1-26", "VINTO-P1-27"}))  # CLOUD-DEP G.12-C4: habilitados para QA
+        self.assertEqual(SHIPPED_MACHINE_POLICY, frozenset({"VINTO-P1-18", "VINTO-P1-22", "VINTO-P1-26", "VINTO-P1-27", "VINTO-P1-32"}))  # CLOUD-DEP G.12-C4: habilitados para QA
         self.assertEqual(SHIPPED_BOBBIN_POLICY, frozenset({"VINTO-P1-21", "VINTO-P1-24", "VINTO-P1-25", "VINTO-P1-28"}))  # CLOUD-DEP G.12-C4: habilitados para QA
         self.assertEqual(SHIPPED_PRODUCTION_POLICY - {"VINTO-MP3-01"}, frozenset({"VINTO-P1-01", "VINTO-P1-02", "VINTO-P1-04", "VINTO-P1-05", "VINTO-P1-06", "VINTO-P1-31", "VINTO-P1-07", "VINTO-P1-10", "VINTO-P1-30", "VINTO-P1-11", "VINTO-P1-12", "VINTO-P1-13", "VINTO-P1-16", "VINTO-P1-29"}))
         self.assertIn("VINTO-MP3-01", SHIPPED_PRODUCTION_POLICY, "única incorporación autorizada")  # CLOUD-DEP G.12-C4
@@ -139,8 +139,8 @@ class P118ConfigurationTests(MachineBase):
             # (P118_CODE = "ZZFIX-P1-18"), que nunca es un formulario real.
             offered_codes = [f["code"] for s in listed for m in s["machines"] for f in m["forms"]]
             self.assertNotIn(P118_CODE, offered_codes)
-            # Los 4 formularios reales de "machine" (P1-18/22/26/27) están publicados en MP1 y MP3.
-            self.assertEqual(sorted(offered_codes), sorted(["VINTO-P1-18", "VINTO-P1-22", "VINTO-P1-26", "VINTO-P1-27"] * 2))
+            # Los 5 formularios reales de "machine" (P1-18/22/26/27 y P1-32 FIX03) están publicados en MP1 y MP3.
+            self.assertEqual(sorted(offered_codes), sorted(["VINTO-P1-18", "VINTO-P1-22", "VINTO-P1-26", "VINTO-P1-27", "VINTO-P1-32"] * 2))
         self.assertEqual(self.scalar("SELECT count(*) FROM vinto_txn.capture"), 0)
 
     async def test_the_backend_publishes_the_form_on_mp1_and_mp3_only_to_quality_users_in_scope(self):

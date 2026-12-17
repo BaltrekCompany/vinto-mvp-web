@@ -5,12 +5,13 @@ Las capturas nunca liberan/rechazan; el endpoint /decision es una operacion inde
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.auth.dependencies import require_permission
 from app.auth.permissions import QUALITY_CAPTURE, QUALITY_RELEASE
 from app.auth.service import AuthenticatedUser
 from app.authz.capture_gate import gate_for
+from app.authz.engine import authorize
 from app.authz.policies import Operation
 from app.config import settings
 from app.database import get_connection
@@ -56,6 +57,8 @@ _CAPTURE_ERRORS = {
 def submit_quality_capture(bobbin_id: str, body: QualityCaptureIn, response: Response,
                            user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)), connection=Depends(get_connection)):
     """201 si se creó; 200 con already_submitted si es un reintento idéntico (idempotente por capture_id). No toca quality_release."""
+    if body.form_code == capture_service.P132_FORM:
+        raise HTTPException(422, "P1-32 se registra exclusivamente por máquina")
     request_id = str(uuid.uuid4())
     # No cambiar el gate legado de F3. Las madres P1-07 son una superficie
     # NUEVA: autorización efectiva ENFORCE obligatoria, independientemente del
@@ -68,7 +71,7 @@ def submit_quality_capture(bobbin_id: str, body: QualityCaptureIn, response: Res
         "SELECT 1 FROM vinto_txn.bobbin WHERE id=%s AND rewind_mother_capture_id IS NOT NULL",
         (identity,),
     ).fetchone() is not None
-    gate = gate_for(user, "enforce" if mother else settings.authz_quality_bobbin_captures_mode,
+    gate = gate_for(user, "enforce" if (mother or body.form_code == capture_service.P132_FORM) else settings.authz_quality_bobbin_captures_mode,
                     request_id, Operation.QUALITY_BOBBIN_CAPTURE)
     result = capture_service.submit_quality_capture(
         connection, actor_id=user.user_id, bobbin_id=bobbin_id, capture_id=body.capture_id, form_code=body.form_code,
@@ -86,12 +89,29 @@ def bobbin_candidate_forms(user: AuthenticatedUser = Depends(require_permission(
 @router.get("/bobbins/{bobbin_id}/captures", response_model=list[QualityCaptureOut], responses=_CAPTURE_ERRORS)
 def list_bobbin_quality_captures(bobbin_id: str, form_code: str | None = Query(default=None, min_length=1, max_length=64),
                                  user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)), connection=Depends(get_connection)):
-    return [quality_capture_out(v) for v in capture_service.list_bobbin_quality_captures(connection, bobbin_id, form_code=form_code, sectors=user.sectors)]
+    captures = capture_service.list_bobbin_quality_captures(connection, bobbin_id, form_code=form_code, sectors=user.sectors)
+    allowed = {}
+    def visible(capture):
+        if capture.form_code != capture_service.P132_FORM:
+            return True
+        machine = capture.machine_code
+        if machine not in allowed:
+            decision = authorize(connection, user, Operation.QUALITY_MACHINE_CAPTURE, machine, capture_service.P132_FORM, lock=False)
+            allowed[machine] = decision.allowed and decision.grant_id is not None
+        return allowed[machine]
+    if form_code == capture_service.P132_FORM and any(not visible(v) for v in captures):
+        raise HTTPException(403, "Formulario de quimicos no autorizado")
+    return [quality_capture_out(v) for v in captures if visible(v)]
 
 
 @router.get("/captures/{capture_id}", response_model=QualityCaptureOut, responses=_CAPTURE_ERRORS)
 def get_quality_capture(capture_id: str, user: AuthenticatedUser = Depends(require_permission(QUALITY_CAPTURE)), connection=Depends(get_connection)):
-    return quality_capture_out(capture_service.get_quality_capture(connection, capture_id, sectors=user.sectors))
+    capture = capture_service.get_quality_capture(connection, capture_id, sectors=user.sectors)
+    if capture.form_code == capture_service.P132_FORM:
+        decision = authorize(connection, user, Operation.QUALITY_MACHINE_CAPTURE, capture.machine_code, capture_service.P132_FORM, lock=False)
+        if not decision.allowed or decision.grant_id is None:
+            raise HTTPException(404, "Captura no encontrada")
+    return quality_capture_out(capture)
 
 
 @router.post("/bobbins/{bobbin_id}/decision", response_model=QualityDecisionOut,

@@ -35,7 +35,7 @@ MAX_LIST_LIMIT = 200
 # backend/seed_data/forms/VINTO-P1-{18,22,26,27}.json, ya publicados y vinculados a esas máquinas).
 # Ninguno de los cuatro homologado por VINTO (contratos, rangos ni unidades aprobados); ninguno toca
 # quality_release.
-MACHINE_QUALITY_FORM_CODES: frozenset = frozenset({"VINTO-P1-18", "VINTO-P1-22", "VINTO-P1-26", "VINTO-P1-27"})
+MACHINE_QUALITY_FORM_CODES: frozenset = frozenset({"VINTO-P1-18", "VINTO-P1-22", "VINTO-P1-26", "VINTO-P1-27", "VINTO-P1-32"})
 
 # CAMPOS CALCULADOS POR EL BACKEND (MF-08, fuente de verdad): porcentaje = numerador / denominador × 100, dos decimales (mitad hacia arriba). Solo se calculan y guardan si la versión publicada DECLARA el campo
 # calculado (source = calculated); las capturas de versiones anteriores no lo tienen y nunca se recalculan. El cliente NO puede enviarlo (422). Con denominador 0 no hay resultado: el campo no se guarda (no se inventa un valor).
@@ -188,7 +188,7 @@ def submit_machine_capture(connection, *, actor_id, machine_code, capture_id, fo
     device_key = str(cs._uuid(device_key, CaptureValidationError))
     if not isinstance(form_code, str) or not form_code.strip():
         raise CaptureValidationError("form_code es obligatorio")
-    if form_code not in MACHINE_QUALITY_FORM_CODES:
+    if form_code == "VINTO-P1-32" or form_code not in MACHINE_QUALITY_FORM_CODES:
         raise UnsupportedFormError()  # política: un formulario publicado NO se acepta por el solo hecho de existir
     request_id = request_id or f"quality-machine-capture:{uuid.uuid4()}"
     with connection.transaction():

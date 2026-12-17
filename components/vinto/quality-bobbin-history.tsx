@@ -93,6 +93,19 @@ function EntryCard({ entry, index, total }: { entry: QualityHistoryEntry; index:
         {entry.kind === "humidity" && <HumidityDetail capture={entry.capture}/>}
         {entry.kind === "physical" && <PhysicalDetail capture={entry.capture}/>}
         {entry.kind === "candidate" && <CandidateDetail capture={entry.capture}/>}
+        {entry.kind === "chemical" && <div className="mt-4 space-y-3">
+            <div className="max-w-full overflow-x-auto"><table className="w-full min-w-[550px] text-left text-sm">
+                <caption className="sr-only">Materiales e insumos asociados a esta bobina</caption>
+                <thead><tr className="border-b text-xs uppercase text-slate-600"><th className="px-2 py-2">Código</th><th className="px-2 py-2">Insumo</th><th className="px-2 py-2">Caudal (ml/min)</th><th className="px-2 py-2">UM</th><th className="px-2 py-2">Consumo turno UM</th></tr></thead>
+                <tbody>{entry.capture.values._groups.quimicos.map(row =>
+                    <tr key={row.quimico_id} className="border-b"><td className="px-2 py-2">{row.codigo_de_insumo}</td><td className="px-2 py-2">{row.insumo_quimico}</td>
+                        <td className="px-2 py-2 tabular-nums">{row.caudal_ml_min ?? "—"}</td>
+                        <td className="px-2 py-2">{row.unidad_medida ?? "KG"}</td>
+                        <td className="px-2 py-2 tabular-nums">{row.consumo_turno_um ?? row.consumo_turno_kg}</td></tr>)}</tbody>
+            </table></div>
+            <p className="text-xs text-slate-600">Datos históricos del turno declarados para esta bobina; no se suman entre bobinas ni se convierten de ml/min a kg.</p>
+            {entry.capture.values.observaciones && <p className="whitespace-pre-wrap break-words text-sm">Observaciones: {entry.capture.values.observaciones}</p>}
+        </div>}
         {entry.kind === "unsupported" && <p className="mt-3 rounded-lg border bg-slate-50 p-3 text-sm text-slate-700">{HISTORY_MESSAGES.unsupported}</p>}
         {entry.kind === "invalid" && <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{HISTORY_MESSAGES.invalidEntry}</p>}
         <p className="mt-3 break-all text-xs text-slate-500">ID de captura: {meta.id}</p>

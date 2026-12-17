@@ -25,6 +25,7 @@ from app.quality.machine_router import router as quality_machine_router
 from app.quality.offline_router import router as offline_quality_router
 from app.quality.offline_sync_router import router as offline_quality_sync_router
 from app.quality.router import router as quality_router
+from app.quality.chemical_catalog import router as quality_chemical_catalog_router
 from app.shifts import SHIFT_AMBIGUOUS, SHIFT_NOT_CONFIGURED, ShiftResolutionError
 from app.work_orders.errors import WorkOrderError
 from app.work_orders.router import router as work_orders_router
@@ -47,6 +48,7 @@ app.include_router(bobbins_router)
 app.include_router(reports_router)
 app.include_router(rewinding_export_router)
 app.include_router(quality_router)
+app.include_router(quality_chemical_catalog_router)
 app.include_router(quality_machine_router)
 app.include_router(offline_quality_router)
 app.include_router(offline_quality_sync_router)
@@ -59,7 +61,7 @@ app.include_router(admin_router)
 async def private_report_response(request: Request, call_next):
     """El reporte contiene información operativa y nunca debe almacenarse en cachés compartidas."""
     response = await call_next(request)
-    if request.url.path == "/api/reports/tubetes-used" or request.url.path.startswith("/api/reports/rewinding-export/"):
+    if request.url.path.startswith("/api/reports/"):
         response.headers["Cache-Control"] = "private, no-store"
     return response
 

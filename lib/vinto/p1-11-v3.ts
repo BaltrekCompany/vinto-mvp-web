@@ -48,14 +48,14 @@ export function isBlankOptionalRow(row: RowDraft): boolean {
     return P111_V4_GROUPS[0].fields.every(field => !(row.cells[field.key] ?? "").trim());
 }
 
-export function normalizeP111V3Draft(draft: P111V3Draft, productCode: string):
+export function normalizeP111V3Draft(draft: P111V3Draft, productCode: string, signedRecipeCodes?: readonly string[]):
     { ok: true; values: Record<string, unknown> } | { ok: false; errors: RowError[] } {
     const all = draft.groups.bobinas ?? [];
     const errors: RowError[] = [];
     if (all.length !== P111_V3_SLOTS) errors.push({ group: "bobinas", row: null, message: "Se esperan exactamente tres posiciones visibles." });
     const filledIndices = all.map((row, i) => i).filter(i => i === 0 || !isBlankOptionalRow(all[i]));
     const filled = filledIndices.map(i => all[i]);
-    const allowed = new Set(materialOptionsFor(productCode).map(item => item.code));
+    const allowed = new Set(signedRecipeCodes ?? materialOptionsFor(productCode).map(item => item.code));
     if (!allowed.size) errors.push({ group: "bobinas", row: null, message: "No hay receta registrada para el producto de la OT. No se puede enviar." });
     const built = buildGroups(P111_V4_GROUPS, { bobinas: filled });
     if (!built.ok) errors.push(...built.errors.map(error => ({ ...error,
