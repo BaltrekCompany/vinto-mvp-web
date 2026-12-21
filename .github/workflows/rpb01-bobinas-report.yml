@@ -18,6 +18,13 @@ on:
       - 'components/vinto/sector-central.tsx'
       - 'lib/vinto/rewinding-production-report*.ts'
       - 'scripts/rprod02-rewinding-report-ui.test.mjs'
+      - 'backend/app/conversion_material_units.py'
+      - 'backend/app/production_access.py'
+      - 'backend/app/p111_recipe_policy.py'
+      - 'backend/app/p113_recipe_policy.py'
+      - 'backend/app/foff_conversion_references.py'
+      - 'backend/app/foff_conversion_sync_router.py'
+      - 'backend/tests/test_rprod03a_*.py'
   workflow_dispatch:
 
 permissions:
@@ -40,7 +47,7 @@ jobs:
         run: python -m pip install -r backend/requirements.txt pytest
       - name: Verify PDF, aggregation and permissions without production database
         working-directory: backend
-        run: python -B -m pytest -q tests/test_rpb01_bobinas_report.py tests/test_rprod02_rewinding_report.py
+        run: python -B -m pytest -q tests/test_rpb01_bobinas_report.py tests/test_rprod02_rewinding_report.py tests/test_rprod03a_material_units.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
@@ -84,4 +91,4 @@ jobs:
         run: python -m pip install -r backend/requirements.txt pytest
       - name: Verify source data, permissions and PDF in ephemeral database
         working-directory: backend
-        run: python -B -m pytest -q tests/test_rprod02_pg17.py
+        run: python -B -m pytest -q tests/test_rprod02_pg17.py tests/test_rprod03a_material_units_pg17.py

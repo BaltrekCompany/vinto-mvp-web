@@ -141,6 +141,17 @@ def _verified_preparation(body:OfflineConversionIn, user:AuthenticatedUser)->tup
             raise ValueError("invalid expiry")
     except (ValueError,TypeError) as exc:
         raise HTTPException(422,"Vigencia de preparación inválida") from exc
+    # v5: the chosen UM must also match the signed package, not just the current
+    # master at sync. Never reinterpret old quantities using a changed unit.
+    if body.form_version >= 5 and body.form_code in {"VINTO-P1-11", "VINTO-P1-13"}:
+        from app.conversion_material_units import validate_unit_rows
+        from app.capture_errors import CaptureValidationError
+        references = refs.get("references")
+        units = references.get("recipe_material_units") if isinstance(references, dict) else None
+        try:
+            validate_unit_rows(form_code=body.form_code, values=body.values, units=units)
+        except CaptureValidationError:
+            raise HTTPException(422, "Unidad de consumo no coincide con la preparación firmada") from None
     # Local timestamp has no authority. Expired envelope => durable review only.
     return context, datetime.now(timezone.utc)>=expires
 
