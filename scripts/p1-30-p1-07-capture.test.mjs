@@ -247,7 +247,8 @@ test("alcance actualizado: Rebobinado conserva sus formularios y P1-07 añade ma
   assert.equal(manifest.scope.forms.length, 27, "RG01 es la única incorporación");
   assert.deepEqual(JSON.parse(read("backend/seed_data/forms/VINTO-MP3-01.json")).machines, ["MP3"], "ningún vínculo accidental con Rebobinado");
   const migrations = readdirSync(join(root, "backend/migrations")).filter((f) => f.endsWith(".sql"));
-  assert.equal(migrations.length, 40, "31 base + 0032-0036 Offline/RBE + 0037 catálogo P1-32 + 0038 químicos + 0039 UM v2 + 0040 materiales receta");
+  assert.equal(migrations.length, 41, "31 base + 0032-0036 Offline/RBE + 0037 catálogo P1-32 + 0038 químicos + 0039 UM v2 + 0040 materiales receta + 0041 P1-11/P1-13 v5");
+  assert.ok(migrations.includes("0041_conversion_consumption_units_v5.sql"), "P1-11/P1-13 v5 se publican con migración aditiva");
   assert.ok(migrations.includes("0039_p132_recipe_units_v2.sql"), "P1-32 v2 incorpora UM sin alterar formularios históricos");
   assert.ok(migrations.includes("0040_p132_recipe_material_master.sql"), "Materiales de receta incorporados de forma aditiva");
   assert.ok(migrations.includes("0036_offline_bobinas_review.sql"), "FOFF-07 adds the Bobinas immutable review receipt");
