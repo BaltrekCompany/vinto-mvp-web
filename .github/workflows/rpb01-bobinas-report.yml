@@ -29,6 +29,11 @@ on:
       - 'lib/vinto/conversion-material-units.ts'
       - 'lib/vinto/use-conversion-materials.ts'
       - 'scripts/rprod03a-conversion-v5.test.mjs'
+      - 'backend/app/reports/conversion_production_*.py'
+      - 'backend/tests/test_rprod03b_conversion_report.py'
+      - 'components/vinto/conversion-production-report.tsx'
+      - 'lib/vinto/conversion-production-report*.ts'
+      - 'scripts/rprod03b-conversion-report-ui.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -51,12 +56,12 @@ jobs:
         run: python -m pip install -r backend/requirements.txt pytest
       - name: Verify PDF, aggregation and permissions without production database
         working-directory: backend
-        run: python -B -m pytest -q tests/test_rpb01_bobinas_report.py tests/test_rprod02_rewinding_report.py tests/test_rprod03a_material_units.py
+        run: python -B -m pytest -q tests/test_rpb01_bobinas_report.py tests/test_rprod02_rewinding_report.py tests/test_rprod03a_material_units.py tests/test_rprod03b_conversion_report.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
       - name: Verify report is mounted, has date and machine only and exports PDF
-        run: node --test scripts/rpb01-bobinas-report-ui.test.mjs scripts/rprod02-rewinding-report-ui.test.mjs scripts/rprod03a-conversion-v5.test.mjs
+        run: node --test scripts/rpb01-bobinas-report-ui.test.mjs scripts/rprod02-rewinding-report-ui.test.mjs scripts/rprod03a-conversion-v5.test.mjs scripts/rprod03b-conversion-report-ui.test.mjs
 
   rprod02-pg17:
     name: RPROD-02 production report on isolated PG17

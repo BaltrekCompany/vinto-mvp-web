@@ -7,6 +7,8 @@ import io
 import secrets
 import unittest
 from datetime import datetime, timezone
+from decimal import Decimal
+from pypdf import PdfReader
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -29,6 +31,7 @@ except ModuleNotFoundError:
 DAY=datetime(2026,10,6,16,tzinfo=timezone.utc)
 P111="VINTO-P1-11"
 P113="VINTO-P1-13"
+P112="VINTO-P1-12"
 PATH="/api/offline/production/conversion/captures"
 
 
@@ -64,7 +67,11 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
             user=create_user(self.c,username="v5."+profile.lower(),display_name=profile,profile_code=profile,
                              password=password,sectors=() if profile=="DATA_BALTREK" else ("CONVERSION",))
             self.users[profile]=(user,password)
-        for form,machine in ((P111,"SINCRO_II"),(P113,"OMET_II"),(P113,"PANUELERA")):
+        outside_password=secrets.token_urlsafe(24)
+        outside=create_user(self.c,username="v5.outside",display_name="Outside",profile_code="JEFATURA",
+                            password=outside_password,sectors=("REBOBINADO",))
+        self.users["OUTSIDE"]=(outside,outside_password)
+        for form,machine in ((P111,"SINCRO_II"),(P113,"OMET_II"),(P113,"PANUELERA"),(P112,"GAMBINI"),(P111,"GAMBINI")):
             grant_machine_form(self.c,user_id=self.users["OPERACION"][0].user_id,machine_code=machine,form_code=form,
                                actor_id=self.users["DATA_BALTREK"][0].user_id)
 
@@ -208,3 +215,87 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
         accepted=await self.submit(offline)
         self.assertEqual(accepted.status,201,accepted.text)
         self.assertEqual((await self.submit(offline)).status,200)
+
+
+        # RPROD-03B: exercise both production/consumption mappings through real HTTP
+        # on the same migrated database, including actual replays and v4 review.
+        gambini=await self.assignment("GAMBINI","10351")  # official nominal weight 1.74 kg/jaba
+        paper_production={"capture_id":str(uuid4()),"form_code":P112,"assignment_id":gambini,
+                          "device_key":str(uuid4()),"values":{"cantidad_jabas":2,"hora_inicio":"08:15","hora_fin":"09:05"}}
+        first=await self.online(paper_production)
+        self.assertEqual(first.status,201,first.text)
+        self.assertEqual((await self.online(paper_production)).status,200)
+        second=await self.online({**paper_production,"capture_id":str(uuid4()),"values":{**paper_production["values"],"cantidad_jabas":3}})
+        self.assertEqual(second.status,201,second.text)
+        gambini_material={"capture_id":str(uuid4()),"form_code":P111,"assignment_id":gambini,"device_key":str(uuid4()),
+                          "values":{"_groups":{"bobinas":[{"posicion":"no_aplica","tipo_material":"9483",
+                          "numero_bobina":"RPROD-PRIVATE-LABEL","unidad_medida":"KG","ingreso_um":"6","saldo_final_um":"1"}]}}}
+        added=await self.online(gambini_material)
+        self.assertEqual(added.status,201,added.text)
+        self.assertEqual((await self.online(gambini_material)).status,200)
+        day=first.json()["capture"]["operating_date"]
+        path="/api/reports/conversion-production"
+
+        async def query(machine, role="JEFATURA", pdf=False, date=day):
+            url=path+("/pdf" if pdf else "")+f"?date={date}&machine={machine}"
+            return await call("GET",url,cookie=await self.cookie(role))
+
+        for ext in ("","/pdf"):
+            url=path+ext+f"?date={day}&machine=GAMBINI"
+            self.assertEqual((await call("GET",url)).status,401)
+            for role in ("OPERACION","DATA_BALTREK","OUTSIDE"):
+                self.assertEqual((await call("GET",url,cookie=await self.cookie(role))).status,403)
+
+        def counts():
+            return tuple(self.c.execute("SELECT count(*) FROM vinto_txn."+t).fetchone()[0]
+                         for t in ("capture","capture_detail","capture_group_row","production_pallet","offline_conversion_review"))
+        before=counts()
+        reports=[]
+        for role in ("JEFATURA","SUPERVISION"):
+            reply=await query("GAMBINI",role)
+            self.assertEqual(reply.status,200,reply.text)
+            reports.append(reply.json())
+        self.assertEqual(reports[0],reports[1])
+        p=reports[0]["shifts"][0]["products"][0]
+        self.assertEqual(p["article_code"],"10351")
+        self.assertEqual((p["production"]["pallets"],p["production"]["jabas"],Decimal(p["production"]["weight_kg"])),(2,5,Decimal("8.70")))
+        self.assertEqual([(m["code"],m["unit"],Decimal(m["quantity"])) for m in p["materials"]],[("9483","KG",Decimal(5))])
+        self.assertEqual(p["pending_materials"],[])
+        self.assertEqual({t["unit"]:Decimal(t["quantity"]) for t in p["expertus_material_totals"]},{"KG":Decimal(5)})
+        pdf=await query("GAMBINI","SUPERVISION",pdf=True)
+        self.assertEqual(pdf.status,200,pdf.text)
+        self.assertTrue(pdf.body.startswith(b"%PDF-"))
+        pdf_text="\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf.body)).pages)
+        for text in ("10351","9483","Cantidad total UM","5 KG",p["production"]["weight_kg"]+" kg"):
+            self.assertIn(text,pdf_text)
+        self.assertNotIn("RPROD-PRIVATE-LABEL",pdf_text)
+        self.assertNotIn(paper_production["capture_id"],pdf_text)
+        # Two signed P1-13 captures (v4 and v5) created exactly one pallet each;
+        # a 202 old-version technical review and duplicate retries add nothing.
+        reply=await query("OMET_II")
+        self.assertEqual(reply.status,200,reply.text)
+        p=reply.json()["shifts"][0]["products"][0]
+        self.assertEqual(p["article_code"],"11203")
+        self.assertEqual((p["production"]["pallets"],p["production"]["jabas"]),(2,5))
+        by_code={m["code"]:Decimal(m["quantity"]) for m in p["materials"]}
+        expected={"BC-1229-210":Decimal(12)}
+        expected[chosen]=expected.get(chosen,Decimal(0))+Decimal(4)
+        self.assertEqual(by_code,expected)
+        special_report=await query("PANUELERA")
+        self.assertEqual(special_report.status,200,special_report.text)
+        p=special_report.json()["shifts"][0]["products"][0]
+        self.assertEqual(p["article_code"],"11503")
+        self.assertEqual((p["production"]["pallets"],p["production"]["jabas"]),(0,0))
+        self.assertEqual(p["materials"][0]["unit"],"UN")
+        self.assertEqual(Decimal(p["materials"][0]["quantity"]),24)
+        self.assertEqual(p["expertus_material_totals"],[{"unit":"UN","quantity":p["materials"][0]["quantity"]}])
+        p111_report=await query("SINCRO_II")
+        self.assertEqual(p111_report.status,200,p111_report.text)
+        p=p111_report.json()["shifts"][0]["products"][0]
+        self.assertIsNone(p["production"]["pallets"])
+        self.assertEqual({m["code"]:Decimal(m["quantity"]) for m in p["materials"]},{code:Decimal(22) for code in kg_codes[:2]})
+        empty=await query("GAMBINI",date="2026-10-07")
+        self.assertEqual(empty.status,200,empty.text)
+        self.assertEqual(empty.json()["shifts"],[])
+        self.assertEqual((await query("COPASA")).status,422)
+        self.assertEqual(counts(),before)

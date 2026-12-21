@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BobbinasProgramming } from "@/components/vinto/bobinas-programming";
+import { ConversionProductionReportPanel } from "@/components/vinto/conversion-production-report";
 import { RewindingProductionReportPanel } from "@/components/vinto/rewinding-production-report";
 import { RewindingExportHistory } from "@/components/vinto/rewinding-export-history";
 import { RewindingExportWorkspace } from "@/components/vinto/rewinding-export-workspace";
@@ -235,7 +236,9 @@ function Tracking({ code, sector, canReadOrders, canReadAssignments, canCapture,
         ? <RewindingExportHistory scope={scope} canAnnul={canAnnulRewindingExport} onSessionLost={onSessionLost}/>
         : null;
     const productionReport = code === "REBOBINADO" && canReadProductionReports
-        ? <RewindingProductionReportPanel key={scope} machines={sector.machines} onSessionLost={onSessionLost}/> : null;
+        ? <RewindingProductionReportPanel key={scope} machines={sector.machines} onSessionLost={onSessionLost}/>
+        : code === "CONVERSION" && canReadProductionReports
+        ? <ConversionProductionReportPanel key={scope} machines={sector.machines} onSessionLost={onSessionLost}/> : null;
     if (workOrders.view.status !== "ready" || assignments.view.status !== "ready") return <div className="space-y-5" {...tag(code, "seguimiento")}>
         {exportHistory}
         {productionReport}
