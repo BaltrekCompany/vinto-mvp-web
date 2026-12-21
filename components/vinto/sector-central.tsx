@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { BobbinasProgramming } from "@/components/vinto/bobinas-programming";
+import { RewindingProductionReportPanel } from "@/components/vinto/rewinding-production-report";
 import { RewindingExportHistory } from "@/components/vinto/rewinding-export-history";
 import { RewindingExportWorkspace } from "@/components/vinto/rewinding-export-workspace";
 import { RewindingWorkOrderClassificationPanel } from "@/components/vinto/rewinding-work-order-classification";
@@ -58,6 +59,7 @@ export type SectorCentralProps = {
     canCreateRewindingExport?: boolean;
     canReadOwnRewindingExport?: boolean;
     canReadSectorRewindingExport?: boolean;
+    canReadProductionReports?: boolean;
     canAnnulRewindingExport?: boolean;
     canClassifyRewindingWorkOrders?: boolean;
     onOpenForm: (screen: FormScreen, context: CaptureContext) => void;
@@ -208,7 +210,7 @@ function Execution({ code, sector, canCapture, canReadAssignments, onOpenForm, s
 }
 
 function Tracking({ code, sector, canReadOrders, canReadAssignments, canCapture, refreshKey, scope, onSessionLost,
-    canReadSectorRewindingExport, canAnnulRewindingExport }: Inner) {
+    canReadSectorRewindingExport, canAnnulRewindingExport, canReadProductionReports }: Inner) {
     const label = SECTORS[code].label;
     const workOrders = useWorkOrders(canReadOrders, onSessionLost, scope);
     const assignments = useAssignments(canReadAssignments, onSessionLost, scope);
@@ -231,13 +233,17 @@ function Tracking({ code, sector, canReadOrders, canReadAssignments, canCapture,
     const exportHistory = code === "REBOBINADO" && canReadSectorRewindingExport
         ? <RewindingExportHistory scope={scope} canAnnul={canAnnulRewindingExport} onSessionLost={onSessionLost}/>
         : null;
+    const productionReport = code === "REBOBINADO" && canReadProductionReports
+        ? <RewindingProductionReportPanel key={scope} machines={sector.machines} onSessionLost={onSessionLost}/> : null;
     if (workOrders.view.status !== "ready" || assignments.view.status !== "ready") return <div className="space-y-5" {...tag(code, "seguimiento")}>
         {exportHistory}
+        {productionReport}
         <CentralStatus state={workOrders.view.status !== "ready" ? workOrders.view : assignments.view} onRetry={refresh}/>
     </div>;
     const orders = workOrders.view.data.filter(o => machines.has(o.machine.code)), asg = assignments.view.data.filter(a => machines.has(a.machine.code));
     return <div className="space-y-5" {...tag(code, "seguimiento")}>
         {exportHistory}
+        {productionReport}
         <Panel title={`Órdenes de trabajo de ${label}`} note="Datos centrales (PostgreSQL); sin OT locales ni de demostración.">
             {orders.length === 0 ? <p className="text-sm text-slate-600">Sin OT de {label}.</p>
                 : <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left text-sm"><thead><tr className="border-b text-xs uppercase text-slate-600"><th className="px-2 py-2">OT</th><th className="px-2 py-2">Máquina</th><th className="px-2 py-2">Estado</th><th className="px-2 py-2">Líneas</th></tr></thead>

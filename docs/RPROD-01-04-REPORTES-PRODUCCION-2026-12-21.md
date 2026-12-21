@@ -1,0 +1,47 @@
+# RPROD-01 a RPROD-04 — reportes diarios de producción
+
+Fecha: 21/12/2026. Base de contenido: PR #290 / release P132-FIX-03 + P111-FIX-01. La aceptación funcional de ese release fue comunicada por el usuario. Nuevo incremento, un solo PR consolidado y un solo despliegue después de finalizar Rebobinado y Conversión. La metodología canónica permanece en main (`docs/METODOLOGIA-DE-TRABAJO.md`).
+
+## RPROD-01 — revisión y decisiones aprobadas
+
+- Reportes de solo lectura, centrales, filtrados por fecha operativa y máquina; turnos derivados de las capturas. Jefatura y Supervisión con `report.read` y sector autorizado, sin ampliar permisos de Operación/Calidad. Mismo patrón visual de Bobinas.
+- Rebobinado: P1-07 (Registro de producción de bobinas rebobinadas). D1: nunca usar etiqueta de madre, ID interno, código de producto final ni material teórico de receta como código de insumo. Las declaraciones de madre sin vínculo verificable se muestran como **Pendiente de vinculación**.
+- D2: metraje de P1-07 es texto por operación; sumar un valor numérico no negativo por captura, nunca multiplicarlo por crías. Si falta alguno, total no disponible. Interpretación aprobada provisionalmente hasta validación del consultor.
+- D3: unidades y códigos reales, preservar las cantidades históricas en la unidad efectivamente registrada. En Conversión, P1-11/P1-13 actuales guardan consumo KG; para registros futuros con materiales de otras UM se requiere una evolución versionada con unidad registrada y autoridad del servidor, nunca conversión retroactiva por suposición.
+- D4: madre declarada se deduplica por etiqueta (sin espacios en extremos) y peso numérico dentro de fecha, turno, máquina y producto final. Una misma etiqueta con pesos diferentes es ambigua y señala la limitación; no equivale a identidad física comprobada. No mezclar productos ni turnos.
+- D5: máquinas de Rebobinado con P1-07: BELOIT, COPASA, OVER. Otras máquinas y formularios quedan fuera de este reporte; los selectores se intersectan con disponibilidad central.
+- D6: no cambiar P1-07 ni capturas históricas para fabricar vínculo de madre. Las versiones 1/2 no tienen crías persistidas: contar solamente posiciones de peso positivas y sumar; versiones 3+ usar crías reales de posiciones válidas (1–11, 13–22). No inventar posición 12. El total del material pendiente se informa en KG, la unidad realmente declarada, no se incorpora al listo para Expertus.
+- Auditoría de solo lectura previa: P1-07 histórico usa etiqueta y peso declarados, sin enlace fiable de la madre con el maestro. Se observó repetición exacta de etiqueta y peso en un mismo grupo. P1-11/P1-13 históricos usan consumo KG. No se deducen consumos de recetas ni de existencias.
+
+## Reglas adicionales de construcción y aceptación (cliente)
+
+1. Solo registros confirmados; excluir anulados.
+2. Un producto por fecha, turno y máquina.
+3. No mezclar consumo entre productos del mismo turno.
+4. Consolidar cada material y sumar subtotales dentro del producto, por UM compatible.
+5. Código de material desde maestro, nunca ID interno ni identificación de bobina.
+6. Consumo sin vinculación de producto/material comprobable: mostrar pendiente y excluir del total listo para Expertus. No sumar cantidades de distintas UM.
+7. Segunda solo como producto separado si fue programada con código propio; sin columna Cantidad de segunda.
+8. Sin detalle individual de bobinas, crías ni pallets; se consulta en formularios originales.
+9. Nombre de producto incluye formato; no columna Formato.
+10. PDF y Excel deberán tener exactamente los mismos totales **cuando se incorpore Excel**. Decisión explícita del usuario: por ahora solo PDF, como Bobinas. Excel pendiente, no incluido en este PR ni despliegue.
+
+Aceptación: totales conciliables con fuente, agrupación exacta, ausencia de duplicaciones, códigos de catálogo, jerarquía visual común de los tres reportes y datos válidos para carga en Expertus. Los pendientes no son datos listos para carga.
+
+## RPROD-02 — implementación Rebobinado
+
+- Endpoints GET `/api/reports/rewinding-production` y `/api/reports/rewinding-production/pdf`; mismos filtros y consolidación por consulta; caché privada deshabilitada. Sin escritura y sin nuevas migraciones. Un PDF recién generado refleja los registros confirmados al momento de la consulta, no es un archivo histórico persistido.
+- Fuente P1-07: contexto de OT, artículo/version, fecha y turno persistidos; excluir OT QA retirada y no confirmadas/anuladas. Agregar detalle y crías por separado, una fila por captura y una vez cada captura. Errores de integridad evidentes no generan totales inventados. No incluir identificadores individuales en salida.
+- Capturas v1/v2: posiciones positivas declaradas. v3+: contar registros hijo reales, pesos desde bobbin. Metraje por operación. Agrupar por turno/código de artículo y mostrar descripción histórica más reciente en caso de discrepancia. Madre: cantidad total UM KG pendiente; total listo para Expertus vacío porque no hay enlace fiable en el contrato vigente. Nunca inferir consumos teóricos.
+- UI en Rebobinado > Seguimiento, después del historial de reportes de exportación y antes de OT. Autorización mediante el permiso existente, sin alterar permisos ni reporte de exportación. La búsqueda y descarga cancelan solicitudes obsoletas. PDF compacto por turno/producto, no IDs individuales.
+- Pruebas: contratos de agregación, dedup, legado, metraje incompleto, permisos, PDF de varias páginas, montaje y filtros; PG17 aislado (captura P1-07 real, reintento, autenticación, JSON, PDF y fecha/máquina). CI y revisión visual funcional son puertas pendientes de cierre.
+
+## RPROD-03A / RPROD-03B — pendientes en el mismo PR
+
+- Evolucionar P1-11 y P1-13 para persistir unidad de consumo real por insumo (online, preparación offline firmada, captura y sincronización), sin reinterpretar históricos KG. Mantener cálculo físico saldo inicial + ingreso - saldo final, restricciones, idempotencia y alcance de receta por OT.
+- Conversión > Seguimiento, antes de OT; dos mapeos de fuente: Papel Higiénico (P1-12 producción y P1-11 consumo); Servilletas (P1-13 producción y consumo). Consolidar pallets únicos, jabas, peso; materias primas por producto/material/UM. No mezclar cantidades ni inventar insumos o vínculos históricos. Si no se puede determinar el producto o código, mostrar pendiente excluido de totales aptos. Jefatura y Supervisión, fecha/máquina, PDF únicamente.
+- Confirmar los contratos exactos de campos/agrupación, versiones, migraciones y regressiones antes de implementar. No modificar migraciones aplicadas.
+
+## RPROD-04 — release único (no iniciado)
+
+CI del HEAD exacto completo en verde, preflight según metodología y compatibilidad de esquema; workflow E2-D2 artefacto portable del SHA aprobado; transferencia verificada de TAR y manifiesto; Claude Code realiza despliegue técnico con respaldo restaurable, healthchecks y rollback. QA cliente de ambos reportes y comprobación por fuentes en fechas/máquinas reales. No confundir CI, deploy y QA. No se programan ni ejecutan despliegues parciales de RPROD-02.
