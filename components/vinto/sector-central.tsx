@@ -152,12 +152,13 @@ function Execution({ code, sector, canCapture, canReadAssignments, onOpenForm, s
         }
     }
 
-    const select = (screen: FormScreen | null) => {
+    const select = (screen: FormScreen | null, formVersion?: number) => {
         if (!canCapture) return void toast.error("Tu perfil no tiene permiso para capturar en este frente");
         if (!screen) return void toast.error("Este formulario aún no tiene pantalla central");
         if (state.kind !== "check") return void toast.error("La ejecución necesita validación de Supervisión. Actualiza los estados.");
         if (!state.check.ok) return void toast.error(CONTEXT_MESSAGES[state.check.reason]);
-        onOpenForm(screen, state.check.context);
+        if (screen === "p111" || screen === "p113") onOpenForm(screen, { ...state.check.context, formVersion });
+        else onOpenForm(screen, state.check.context);
     };
     const forms = offeredForms(code, machine);
     const multiple = view.status === "ready" && view.data.kind === "multiple";
@@ -195,7 +196,7 @@ function Execution({ code, sector, canCapture, canReadAssignments, onOpenForm, s
                 El backend no publica formularios centrales para esta máquina.</p>
             : forms.map(({ form, screen }) => <button key={form.code} data-form={form.code}
                 disabled={screen === null || (canCapture && state.kind !== "check")}
-                onClick={() => select(screen)}
+                onClick={() => select(screen, form.version_number)}
                 className="rounded-2xl border bg-white p-5 text-left shadow-sm hover:border-emerald-400 disabled:opacity-60">
                 <Badge variant="outline" className="border-amber-300 text-amber-900">Ficha candidata</Badge>
                 <h3 className="mt-4 font-black">{form.name.replace(/^Formulario sintético /, "")}</h3>

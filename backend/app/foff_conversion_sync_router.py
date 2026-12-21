@@ -152,6 +152,9 @@ def _verified_preparation(body:OfflineConversionIn, user:AuthenticatedUser)->tup
             validate_unit_rows(form_code=body.form_code, values=body.values, units=units)
         except CaptureValidationError:
             raise HTTPException(422, "Unidad de consumo no coincide con la preparación firmada") from None
+        if (body.form_code == "VINTO-P1-13" and body.values.get("cantidad_jabas") is not None
+                and not isinstance(references.get("pallet"), dict)):
+            raise HTTPException(422, "No hay peso nominal autorizado en la preparación")
     # Local timestamp has no authority. Expired envelope => durable review only.
     return context, datetime.now(timezone.utc)>=expires
 
@@ -307,7 +310,11 @@ def receive_conversion_capture(
 def _accept_conversion_capture_locked(body,response,user,connection,context,expired,capture_expired):
     decision=authorize(connection,user,Operation.PRODUCTION_CAPTURE,
                        body.machine_code,body.form_code,lock=False)
-    if not decision.allowed or decision.effective_version!=body.form_version:
+    if not decision.allowed:
+        raise HTTPException(403,"Permiso o versión no vigente")
+    version_changed = (body.form_code in {"VINTO-P1-11", "VINTO-P1-13"}
+                       and body.form_version == 4 and decision.effective_version == 5)
+    if decision.effective_version != body.form_version and not version_changed:
         raise HTTPException(403,"Permiso o versión no vigente")
     existing=_stored(connection,body.capture_id,user.user_id)
     if existing:
@@ -338,6 +345,11 @@ def _accept_conversion_capture_locked(body,response,user,connection,context,expi
     ).fetchone()
     if pending:
         reason=_review(connection,body,user,context,pending[0])
+        response.status_code=202
+        return {"capture_id":str(body.capture_id),"payload_sha256":body.payload_sha256,"outcome":"review",
+                "reason":reason,"operational_registered":False,"technical_acceptance":True}
+    if version_changed:
+        reason=_review(connection,body,user,context,"form_version_changed")
         response.status_code=202
         return {"capture_id":str(body.capture_id),"payload_sha256":body.payload_sha256,"outcome":"review",
                 "reason":reason,"operational_registered":False,"technical_acceptance":True}

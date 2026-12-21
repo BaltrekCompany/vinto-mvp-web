@@ -10,7 +10,8 @@ import {Button} from "@/components/ui/button";
 import {getDeviceKey} from "@/lib/vinto/device";
 import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
 import {P111RecipeRows} from "@/components/vinto/p111-recipe-rows";
-import {p111OfflineDraft,normalizeP111Offline} from "@/lib/vinto/p111-offline";
+import {materialSelection,readUnitMap,unitOf,consumptionDisplay} from "@/lib/vinto/conversion-material-units";
+import {p111OfflineDraft,normalizeP111Offline,normalizeP113V5Offline} from "@/lib/vinto/p111-offline";
 import {materialOptionsFor} from "@/lib/vinto/p1-11-v3";
 import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
 import {listConversionOfflineProfiles,type ConversionOfflineProfile} from "@/lib/vinto/foff-conversion-profile";
@@ -52,7 +53,7 @@ function Field({field,value,onChange,disabled=false,options,optionLabels}:{
   const common={className:"mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900",
     value:value===undefined||value===null?"":String(value),disabled,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>onChange(e.target.value)};
   return <label className="block text-sm font-medium text-slate-800">{label}
-    {(options??field.options).length>0
+    {(options!==undefined||field.options.length>0)
       ? <select disabled={disabled} className={common.className} value={common.value}
           onChange={e=>onChange(e.target.value)}>
           <option value="">Seleccionar…</option>
@@ -147,7 +148,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
       // Historical envelopes remain cryptographically verifiable after expiry.
       // The backend will accept an expired submission as a durable 202 review,
       // never as an operational capture. Client clock is not shift authority.
-      const normalized=p111Special?normalizeP111Offline(definition,valuesRef.current,opened.articleCode,recipe):normalizeConversionValues(definition,valuesRef.current,recipe);
+      const normalized=p111Special?normalizeP111Offline(definition,valuesRef.current,opened.articleCode,recipe,row.formVersion,signedUnits):p113V5?normalizeP113V5Offline(definition,valuesRef.current,recipe,signedUnits,palletAvailable):normalizeConversionValues(definition,valuesRef.current,recipe);
       await save(valuesRef.current);
       await enqueueConversionCapture({
         identity,key,captureId,preparation,captureAuthority:capture,
@@ -188,12 +189,17 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   const signedLabels:Readonly<Record<string,string>>=object(references.references)&&object(references.references.recipe_material_labels)
     ?Object.fromEntries(Object.entries(references.references.recipe_material_labels).filter((entry):entry is [string,string]=>typeof entry[1]==="string")):{};
   const materialLabels:Readonly<Record<string,string>>={...recipeLabels,...signedLabels};
-  const recipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
+  const signedUnits=readUnitMap(object(references.references)?references.references.recipe_material_units:null);
+  const rawRecipe=object(references.references)&&Array.isArray(references.references.recipe_material_codes)?
     references.references.recipe_material_codes.filter((x:unknown):x is string=>typeof x==="string"):[];
 
-  const p111Special=row.formCode==="VINTO-P1-11"&&row.formVersion===4;
+  const unitAware=(row.formCode==="VINTO-P1-11"||row.formCode==="VINTO-P1-13")&&row.formVersion>=5;
+  const recipe=unitAware?rawRecipe.filter(code=>!!unitOf(signedUnits,code)):rawRecipe;
+  const p111Special=row.formCode==="VINTO-P1-11"&&row.formVersion>=4;
+  const p113V5=row.formCode==="VINTO-P1-13"&&row.formVersion>=5;
+  const palletAvailable=object(references.references)&&object(references.references.pallet)&&typeof references.references.pallet.nominal_weight_kg==="string";
   let p111Draft:ReturnType<typeof p111OfflineDraft>|null=null;
-  if(p111Special){try{p111Draft=p111OfflineDraft(draft);}catch{/* do not replace incompatible saved draft */}}
+  if(p111Special){try{p111Draft=p111OfflineDraft(draft,row.formVersion);}catch{/* do not replace incompatible saved draft */}}
   const alreadyQueued=pending.some(x=>x.captureId===captureId);
   const newCapture=async()=>{
     if(!alreadyQueued||saving||dirty)return;
@@ -224,7 +230,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     try{
       if(mode==="edit"){
         const values=await readConversionQueuePayload(identity,key,item);
-        if(item.scopeSnapshotId!==row.scopeSnapshotId||item.formCode!==row.formCode)
+        if(item.scopeSnapshotId!==row.scopeSnapshotId||item.formCode!==row.formCode||item.formVersion!==row.formVersion)
           throw new Error("foff_conversion_queue_scope");
         const previous=savedRef.current;
         if(previous){
@@ -249,17 +255,20 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
     }catch(e){setMessage("No se completó la operación: "+errorText(e));}
     finally{setSaving(false);}
   };
-  const setSimple=(field:string,value:string)=>update({...draft,[field]:value});
+  const setSimple=(field:string,value:string)=>update(p113V5&&field==="tipo_bobina"?materialSelection(draft as Record<string,string>,field,value,signedUnits,row.formVersion):{...draft,[field]:value});
   return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900" data-foff-conversion="editor">
     <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
     <p className="text-sm text-slate-700">Máquina {row.machineCode} · OT {opened.workOrderId} · línea {opened.lineId} · artículo {opened.articleCode} · fecha {opened.operatingDate} · turno {opened.shiftCode}.</p>
     <p className="text-sm text-slate-600">Asignación {row.assignmentId}. Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
     {initializing?<p role="status">Abriendo borrador cifrado…</p>:<>
+      {unitAware&&rawRecipe.some(code=>!unitOf(signedUnits,code))&&<p role="alert" className="text-sm text-amber-800">Hay materiales sin UM autorizada en esta preparación; no están disponibles para captura. Actualiza la preparación con conexión.</p>}
       {alreadyQueued&&<p role="status" className="text-sm text-amber-800">Esta captura ya fue puesta en cola; su contenido es inmutable. Puedes iniciar una nueva captura con esta preparación, sin perder el envío anterior.</p>}
-      {p111Special ? (p111Draft ? <div className="space-y-3"><P111RecipeRows rows={p111Draft.groups.bobinas} materials={recipe.map(code=>({code,name:materialLabels[code]??code}))} productCode={opened.articleCode} locked={alreadyQueued||saving} errors={[]} updateCell={(rowKey,key,value)=>{const rows=p111Draft!.groups.bobinas.map(r=>r.rowKey===rowKey?{...r.cells,[key]:value}:r.cells);editGroup("bobinas",rows);}}/><label className="block text-sm font-semibold">Observaciones (opcional)<textarea className="mt-2 w-full rounded border p-3" value={p111Draft.observaciones} disabled={alreadyQueued} onChange={e=>setSimple("observaciones",e.target.value)}/></label></div>:<p role="alert">Borrador P1-11 incompatible. Se conserva sin modificar.</p>) : <>
+      {p111Special ? (p111Draft ? <div className="space-y-3"><P111RecipeRows rows={p111Draft.groups.bobinas} version={row.formVersion} materials={recipe.map(code=>({code,name:materialLabels[code]??code,unit:unitOf(signedUnits,code)}))} productCode={opened.articleCode} locked={alreadyQueued||saving} errors={[]} updateCell={(rowKey,key,value)=>{const rows=p111Draft!.groups.bobinas.map(r=>r.rowKey===rowKey?(unitAware&&key==="tipo_material"?materialSelection(r.cells,key,value,signedUnits,row.formVersion):{...r.cells,[key]:value}):r.cells);editGroup("bobinas",rows);}}/><label className="block text-sm font-semibold">Observaciones (opcional)<textarea className="mt-2 w-full rounded border p-3" value={p111Draft.observaciones} disabled={alreadyQueued} onChange={e=>setSimple("observaciones",e.target.value)}/></label></div>:<p role="alert">Borrador P1-11 incompatible. Se conserva sin modificar.</p>) : <>
       <div className="grid gap-3 sm:grid-cols-2">
         {definition.fields.filter(f=>f.group_id===null).map(f=>
-          <Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
+          <Field key={f.key} field={p113V5&&f.key.endsWith("_um")?{...f,unit:typeof draft.unidad_medida==="string"?draft.unidad_medida:null}:f} disabled={alreadyQueued||saving||(p113V5&&(f.key==="unidad_medida"||(f.key==="cantidad_jabas"&&!palletAvailable)||(f.key.endsWith("_um")&&!draft.unidad_medida)))} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={draft[f.key]} onChange={v=>setSimple(f.key,v)}/>)}
+        {p113V5&&!palletAvailable&&<p role="alert" className="text-sm text-amber-800">Sin peso nominal autorizado: se puede registrar consumo sin jabas, pero no generar un pallet.</p>}
+        {p113V5&&<p className="text-sm font-semibold">Consumo calculado: {consumptionDisplay(draft as Record<string,string>,row.formVersion)}</p>}
       </div>
       {definition.groups.map(g=>{
         const fields=definition.fields.filter(f=>f.group_id===g.id);

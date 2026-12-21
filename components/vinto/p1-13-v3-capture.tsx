@@ -10,9 +10,11 @@ import { candidateApi } from "@/lib/vinto/candidate-form-api";
 import type { CandidateAttempt, CandidateCapture, CandidateDraft } from "@/lib/vinto/candidate-form";
 import type { CaptureContext } from "@/lib/vinto/orders";
 import { getPalletPreview, previewTotalKg, type PalletPreview } from "@/lib/vinto/pallet-preview";
-import { P113_V4, calculatedConsumption, checkP113Recipe, materialOptionsFor } from "@/lib/vinto/p1-13-v3";
+import { P113_V4, P113_V5, calculatedConsumption, checkP113Recipe, checkP113Unit } from "@/lib/vinto/p1-13-v3";
 
-const api = candidateApi(P113_V4);
+import { balanceKey, materialSelection, consumptionDisplay } from "@/lib/vinto/conversion-material-units";
+import { useConversionMaterials } from "@/lib/vinto/use-conversion-materials";
+const api = candidateApi(P113_V5);
 type Props = {
     context: CaptureContext; online: boolean;
     attempt: CandidateAttempt | null; setAttempt: (value: CandidateAttempt | null) => void;
@@ -31,14 +33,16 @@ const COIL_FIELDS = [
 
 export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, onSubmitted,
     onAssignmentChanged, onSessionLost, user }: Props) {
-    const [draft, setDraft] = useState<CandidateDraft>(() => attempt ? { ...attempt.draft } : P113_V4.emptyDraft());
+    const {version,materials,units,loading:materialLoading,error:materialError,missing,refresh}=useConversionMaterials(context,"VINTO-P1-13",online);
+    const model=version>=5?P113_V5:P113_V4;
+    const [draft, setDraft] = useState<CandidateDraft>(() => attempt ? { ...attempt.draft } : model.emptyDraft());
     const [palletSource, setPalletSource] = useState<StoredPreview | null>(null);
     const [notice, setNotice] = useState<string | null>(attempt ? SUBMIT_MESSAGES.uncertain : null);
     const [saved, setSaved] = useState<{ capture: CandidateCapture; message: string; readBack: ReadBack } | null>(null);
     const [sending, setSending] = useState(false);
     const busy = useRef(false);
     const locked = sending || attempt !== null || saved !== null;
-    const materials = materialOptionsFor(context.productCode);
+    const unit=version>=5?draft.unidad_medida:"kg";
     const preview = palletSource?.assignmentId === context.assignmentId &&
         palletSource.preview?.article_code === context.productCode &&
         palletSource.preview?.machine === context.machine ? palletSource.preview : null;
@@ -56,7 +60,7 @@ export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, 
         return () => controller.abort();
     }, [context.assignmentId]);
 
-    const set = (key: string) => (value: string) => setDraft(old => ({ ...old, [key]: value }));
+    const set = (key: string) => (value: string) => setDraft(old => key==="tipo_bobina" ? materialSelection(old,key,value,units,version) : ({ ...old, [key]: value }));
 
     async function submit() {
         const sameSession = beginSessionOperation();
@@ -66,16 +70,16 @@ export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, 
         if (!current) {
             if (quantityProvided && (!preview?.weight_available || !nominal))
                 return void setNotice("No se puede generar pallet: falta peso nominal autorizado del artículo de la OT.");
-            const issue = checkP113Recipe(draft, context.productCode);
+            const issue = version>=5?checkP113Unit(draft,units):checkP113Recipe(draft, context.productCode);
             if (issue) return void setNotice(issue);
-            const made = P113_V4.createAttempt(draft, context.assignmentId, getDeviceKey());
+            const made = model.createAttempt(draft, context.assignmentId, getDeviceKey());
             if (!made.ok) return void setNotice(made.errors.join(" "));
             current = made.attempt;
             setAttempt(current);
         }
         busy.current = true; setSending(true); setNotice(null);
         try {
-            const result = await P113_V4.submitAttempt(current, { post: api.submit, get: id => api.get(id) });
+            const result = await model.submitAttempt(current, { post: api.submit, get: id => api.get(id) });
             if (!sameSession()) return;
             if (result.kind === "submitted") {
                 setAttempt(null);
@@ -113,7 +117,8 @@ export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, 
 
         <section className="border-b px-5 py-6" data-p113-v3="consumo-bobina">
             <h2 className="text-lg font-black">1. Consumo de bobina</h2>
-            <p className="mt-1 text-sm text-slate-600">Solo Tipo de bobina y N.º bobina son obligatorios. Los saldos vacíos se consideran 0 para calcular el consumo en tiempo real.</p>
+            <p className="mt-1 text-sm text-slate-600">Tipo y N.º bobina son obligatorios. En v5, selecciona el material antes de ingresar saldos; si cambias material o UM se limpian los saldos. La unidad proviene del maestro. Los saldos vacíos se consideran 0 para calcular el consumo en tiempo real.</p>
+            {version>=5&&(materialLoading||materialError||missing.length>0)&&<p role="status" className="mt-3 text-sm text-amber-800">{materialLoading?"Consultando unidades del maestro…":materialError?"No se pudo consultar el maestro.":("Materiales sin UM disponible: "+missing.join(", "))} {materialError&&<button type="button" onClick={refresh} className="underline">Reintentar</button>}</p>}
             {materials.length === 0 && <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                 El artículo {context.productCode} no tiene receta. Se bloquea el envío; no se utilizará una lista genérica.
             </p>}
@@ -124,19 +129,19 @@ export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, 
                         <select className={inputClass} data-field="tipo_bobina" disabled={locked || materials.length === 0}
                             value={draft.tipo_bobina ?? ""} onChange={e => set("tipo_bobina")(e.target.value)}>
                             <option value="">Seleccionar...</option>
-                            {materials.map(item => <option key={item.code} value={item.code}>{item.code} · {item.name}</option>)}
+                            {materials.map(item => <option key={item.code} value={item.code}>{item.code} · {item.name}{version>=5&&item.unit?" · "+item.unit:""}</option>)}
                         </select>
                     </label>
-                    {COIL_FIELDS.map(field => <label key={field.key} className="text-xs font-semibold">{field.label}{field.required ? " *" : ""}
+                    {COIL_FIELDS.map(field => {const key=field.inputMode==="text"?field.key:balanceKey(field.key.replace("_kg",""),version);return <label key={field.key} className="text-xs font-semibold">{field.label}{field.required ? " *" : ""}
                         <span className="relative block">
-                            <input className={inputClass} data-field={field.key} type="text" inputMode={field.inputMode}
-                                disabled={locked} value={draft[field.key] ?? ""} onChange={e => set(field.key)(e.target.value)}/>
-                            {field.inputMode === "decimal" && <span className="pointer-events-none absolute right-2 top-5 text-xs text-slate-500">kg</span>}
+                            <input className={inputClass} data-field={key} type="text" inputMode={field.inputMode}
+                                disabled={locked||(version>=5&&field.inputMode==="decimal"&&!unit)} value={draft[key] ?? ""} onChange={e => set(key)(e.target.value)}/>
+                            {field.inputMode === "decimal" && <span className="pointer-events-none absolute right-2 top-5 text-xs text-slate-500">{unit||"—"}</span>}
                         </span>
-                    </label>)}
+                    </label>})}
                     <div className="text-xs font-semibold">Consumo calculado
                         <output data-p113-consumo className="mt-2 flex h-10 items-center rounded-md border border-blue-200 bg-blue-50 px-3 text-base font-black">
-                            {calculatedConsumption(draft)}
+                            {version>=5 ? <>{consumptionDisplay(draft,version)}</> : <>{calculatedConsumption(draft)}</>}
                         </output>
                     </div>
                 </div>

@@ -99,12 +99,16 @@ def conversion_reference_bundle(connection, *, machine_id, machine_code,
         ):
             nominal = _nominal(connection, article_code)
             if nominal is None:
-                raise ConversionReferencesUnavailable("pallet_weight_unavailable")
-            references["pallet"] = {
-                "nominal_weight_kg": str(nominal[0]),
-                "source_sha256": str(nominal[1]),
-                "number_allocated": False,
-            }
+                # P113 v5 permits a consumption-only capture, just as Online.
+                # No pallet may be allocated without authorized nominal weight.
+                if not (form_code == "VINTO-P1-13" and form_version >= 5):
+                    raise ConversionReferencesUnavailable("pallet_weight_unavailable")
+            else:
+                references["pallet"] = {
+                    "nominal_weight_kg": str(nominal[0]),
+                    "source_sha256": str(nominal[1]),
+                    "number_allocated": False,
+                }
     bundle = {
         "schema": "vinto.foff.conversion.references.v1",
         "machine_code": machine_code,
