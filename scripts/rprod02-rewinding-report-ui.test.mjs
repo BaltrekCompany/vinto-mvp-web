@@ -6,7 +6,7 @@ test('report is between export history and OT, gated by report.read', () => {
     const sector = read('components/vinto/sector-central.tsx');
     assert.match(sector,/code === "REBOBINADO" && canReadProductionReports/);
     assert.match(sector,/\{exportHistory\}\s*\{productionReport\}\s*<Panel title=\{`Órdenes de trabajo/);
-    assert.match(read('app/page.tsx'),/<RebobinadoCentral canReadProductionReports=\{hasPermission\(user, "report.read"\)\}/);
+    assert.match(read('app/page.tsx'),/<RebobinadoCentral module=\{activeModule\} canReadProductionReports=\{hasPermission\(user, "report.read"\)\}/);
 });
 test('report only filters date and machine and downloads PDF; pending materials are explicit', () => {
     const panel = read('components/vinto/rewinding-production-report.tsx');

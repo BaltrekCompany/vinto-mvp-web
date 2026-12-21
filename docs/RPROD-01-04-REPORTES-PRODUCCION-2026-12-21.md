@@ -45,3 +45,9 @@ Aceptación: totales conciliables con fuente, agrupación exacta, ausencia de du
 ## RPROD-04 — release único (no iniciado)
 
 CI del HEAD exacto completo en verde, preflight según metodología y compatibilidad de esquema; workflow E2-D2 artefacto portable del SHA aprobado; transferencia verificada de TAR y manifiesto; Claude Code realiza despliegue técnico con respaldo restaurable, healthchecks y rollback. QA cliente de ambos reportes y comprobación por fuentes en fechas/máquinas reales. No confundir CI, deploy y QA. No se programan ni ejecutan despliegues parciales de RPROD-02.
+
+### RPROD-02 — aclaración cliente y corrección CI (21/12)
+
+Cliente confirma que Materia Prima e Insumos en Rebobinado comprende **solo peso de la bobina madre** (KG, la magnitud declarada en P1-07). Ya implementado: no agregar otros materiales ni cantidades teóricas. Mantener `Cantidad total UM` según la especificación anterior; KG es la única unidad de esa sección. Sigue vigente la regla de vínculo verificable y exclusión de pendientes de Expertus. No cambiar P1-07.
+
+Primer CI: contratos RPROD-02 incluyendo PG17 y los dos reportes: PASS; 23 de 24 jobs en success; E1-08 frontend, 4 fallos nuevos. Dos contratos del shell dependían del primer atributo `module`; devolver esa posición preserva la autorización adicional. Dos contratos de respuesta tardía detectaron P1-32 fuera del patrón obligatorio: normalizar `send()` con la guarda de generación inmediata después de cada await (incluido flush offline antes de encolar y ACK offline antes de notificar al padre), sin perder el intento online ni cambiar payload ni permisos. Los cuatro casos afectados y los dos contratos de UI RPROD-02 pasaron localmente (6/6). No tocar baseline ni excluir tests. CI del nuevo HEAD pendiente.
