@@ -121,7 +121,7 @@ Claude activó el SHA principal mediante el mecanismo versionado alternativo por
 - [ ] Conversión: P1-12 + P1-11 en papel higiénico; P1-13 en servilletas. Cotejar pallets únicos, jabas y peso persistido; consumo registrado por material/código maestro/UM, subtotales por UM; no mezclar unidades, turnos ni productos; excluir pendientes/anulados.
 - [ ] PDF de ambos reportes: conciliación de totales con vista y registros fuente de la misma consulta, jerarquía visual de Bobinas; probar sin datos y múltiples turnos/productos. Excel fuera del alcance aprobado.
 - [ ] P1-11 v5: probar tres posiciones (primera obligatoria, opcionales conforme contrato), material por receta, unidad y consumo, captura online y offline.
-- [ ] P1-13 v5: probar papel/servilletas según máquina asignada, consumo en KG y unidad distinta (PANUELERA dispone de material UN), pallet opcional conforme contrato. Verificar saldo inicial + ingreso − saldo final y peso de producción en KG.
+- [ ] P1-13 v5: probar servilletas/especiales según máquina asignada, consumo en KG y unidad distinta (PANUELERA dispone de material UN), pallet opcional conforme contrato. Verificar saldo inicial + ingreso − saldo final y peso de producción en KG.
 - [ ] Dispositivos: cargar versión nueva con conexión y preparar nuevamente con OT vigente iniciada; preservar colas y borradores; comprobar cierre/reapertura, móvil/desconexión, reconexión y ACK idempotente sin duplicados. Reintentos históricos conservan contrato original; no borrar pendientes v4.
 - [ ] Regresión representativa: Bobinas PDF, P1-32 por máquina, P1-11 offline, formularios históricos v4, autorización/OT y demás formularios no modificados.
 
