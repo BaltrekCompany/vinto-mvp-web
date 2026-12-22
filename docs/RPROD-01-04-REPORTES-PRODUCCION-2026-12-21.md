@@ -85,3 +85,56 @@ Primer CI: contratos RPROD-02 incluyendo PG17 y los dos reportes: PASS; 23 de 24
 - UI compartida Jefatura/Supervisión: Conversión > Seguimiento, antes de Órdenes de trabajo; misma navegación central, filtro fecha/máquina, búsqueda y PDF; abortar solicitudes obsoletas, limpiar vista al cambiar sesión/rol. PDF con jerarquía de los reportes existentes: fecha, máquina, turnos, productos, pallets/jabas/peso total, materias primas e insumos/cantidad total UM, pendientes y subtotales por UM. No se añade Excel ni catálogo nuevo. PDF recién generado comparte la misma función de consolidación que JSON; puede cambiar si se registran nuevas capturas entre consulta y descarga.
 - Pruebas locales: siete pruebas Python de consolidación, separación, versiones, pendientes, permisos y PDF multipágina; tres contratos Node nuevos de accesibilidad/parseo/filtros y dos regresiones RPROD-02. Se amplió la prueba PG17 ya existente de corte v4→v5 para consultar reportes por ambos perfiles, HTTP 401/403/422, P1-12/P1-11 y P1-13 reales (KG/UN), reintentos 200, revisión 202 excluida, PDF y conteos sin escritura. PG17 completo, lint/build y CI integral deben ejecutarse en GitHub; no se afirma su PASS local.
 - RPROD-03B es solo lectura: no toca formularios ni agrega migraciones. El release consolidado aún necesita únicamente 0041 respecto de la producción reportada, verificación de la migración y compatibilidad/rollback, y QA real. Pendiente RPROD-04 con workflow E2-D2 según metodología canónica.
+
+## RPROD-04 — cierre técnico del despliegue (22/12/2026)
+
+**Estado:** `RPROD_04_DEPLOY=PASS` según informe de Claude Code recibido el 22/12/2026. **RPROD-05 (QA funcional): PENDIENTE.** No equivale a aceptación del cliente ni autorización de uso industrial. Esta sección sustituye los estados de preparación/hitos pendientes anteriores; se preserva el historial de decisiones y pruebas.
+
+### Trazabilidad del release
+
+- PR [#291](https://github.com/BaltrekCompany/vinto-mvp-web/pull/291) fusionado: `aefd1141e183522c769ef36d4d88d553ce36f08f`, contenido equivalente al SHA desplegado `53527ec5d8bb93980798377ece725bc4f626794a`. Candidato aprobado: 46/46 checks, 27/27 workflows; pruebas de contratos, PG17 y HTTP/PDF en CI. Base real `feature/rpb01-reporte-produccion-bobinas-20261210`, no main.
+- Anterior: `14e2f754ba416f9b796fd5c30d692d53b63d595e`, esquema 0040. Corte de servicios: 22/12/2026 15:43:51–15:44:49 UTC (10:43:51–10:44:49 Lima; 58 s).
+- Artefacto frontend principal E2-D2: SHA-256 `6f33460abba12513c917cf12178f9ff73bfa3dfcc783dc72aa5645bda91171dd`.
+- Artefacto recuperación `32428422da68ce71dc513709e2f26b59d985ca75`: SHA-256 `af4633372d0d40265f976b2352c0aa1812854fc6d97dae788607b02c9b6ca991`. Ambos TAR/manifiestos verificados, contenido bajo standalone sin enlaces; backend del SHA respectivo; sin build frontend en VPS.
+- Alcance único: RPROD-02 (Rebobinado), RPROD-03A (UM real y formularios v5), RPROD-03B (Conversión), PDF exclusivamente. Conserva los cambios P132-FIX-03/P111-FIX-01 y reporte Bobinas; las regresiones funcionales se prueban en RPROD-05.
+
+### Respaldo, migración y verificación
+
+- Respaldo previo para ensayo y respaldo final de corte con servicios detenidos; ambos restaurados y verificados. Comparación final de 64 tablas. SHA-256 respaldo final `00dc4a8d281f909c98cf60b5b793df5a10418e3190bed48a5005f4543aec4d1c`.
+- Únicamente `0041_conversion_consumption_units_v5.sql`, aplicada 15:44:36 UTC; 41 migraciones registradas, checksum exacto `d1ddcd4f7c8dd8b62b61db43876a1a6a096a48af34f6f71dbfcba8e696c4462f`. Ensayo aislado restaurado: aplicación sin errores y segunda ejecución sin cambios; ambos releases arrancaron sobre esquema 0041; candidato de recuperación no publica reporte Conversión (404 esperado). El entorno temporal fue retirado.
+- Definiciones históricas v4 idénticas; v5 publicadas. P1-11: GAMBINI, SINCRO_II, SINCRO_III. P1-13: 8002, 8_2, 8_5, OMET_I, OMET_II, PANUELERA, SERV_4 y WALLY. Campos `saldo_inicial_um`, `ingreso_um`, `saldo_final_um`, `unidad_medida`; motivo de revisión `form_version_changed` disponible. Las capturas v4 se conservaron.
+- Conteos y contenido de capturas, detalles, pallets, bobinas, OT, usuarios, perfiles, sectores, concesiones, artículos y cola offline de Conversión preservados según comparación antes/después. Solo cambios de definiciones/versiones, enlace a máquinas, grupos, opciones e historial/auditoría correspondientes a la migración. Configuración y flags sin cambios.
+- Healthchecks /health, /api/health, frontend, backend y Nginx correctos; validación nginx y logs sin errores nuevos. Las cinco rutas protegidas de reportes, PDF y materiales de Conversión responden 401 sin sesión. Veinte archivos estáticos comparados, idénticos a los instalados.
+- Ensayo con usuario sintético **solo en copia aislada**: consultas JSON y PDF de ambos reportes 200, consolidados de registros existentes. No hubo sesión QA autorizada ni captura de prueba en producción. Los ejemplos no constituyen certificación funcional ni garantizan valores idénticos en futuras descargas.
+- Evidencia VPS sellada con SHA256SUMS; identificador `RPROD04-DEPLOY-20261222T144706Z`; incluye los PDFs de ensayo. Por visibilidad pública de este repositorio no se publican rutas completas de infraestructura, datos de operación, archivos de respaldo ni PDFs con registros. Informe detallado conservado en el expediente operativo del despliegue.
+
+### Recuperación explícita, no automática
+
+El release `32428422da68ce71dc513709e2f26b59d985ca75` quedó instalado, inactivo y compatible con 0041 y v5. Solo procede para incidente específico del nuevo reporte Conversión. No resuelve defectos comunes de Rebobinado o captura v5. Usar únicamente rollback versionado con el SHA completo, previa comprobación de compatibilidad y alcance; nunca reactivar `14e2f754` ni releases anteriores sobre 0041. Si el defecto afecta ambos releases, detener escrituras afectadas, preservar registros/colas y corregir en GitHub. No restaurar datos ni revertir migraciones sin autorización específica.
+
+Claude activó el SHA principal mediante el mecanismo versionado alternativo porque la activación estándar auto-restauraba un release anterior incompatible si fallaba el healthcheck. El puntero automático de versión anterior quedó obsoleto; **no usar rollback sin SHA**. El workaround fue comunicado y se mantiene como excepción de este despliegue, no como solución permanente.
+
+## RPROD-05 — matriz de QA funcional (pendiente de cliente)
+
+- [ ] Jefatura y Supervisión: Rebobinado > Seguimiento (después de historial de exportación, antes de OT) y Conversión > Seguimiento (antes de OT); filtros fecha/máquina, búsqueda, PDF; permisos/sectores existentes, sin ampliar acceso.
+- [ ] Rebobinado: cotejar P1-07 confirmados por fecha, turno y producto, crías únicas, pesos y metraje por operación; materia prima solo peso de la madre en KG; deduplicación y vínculo verificable. Si no hay código maestro comprobable, mostrar Pendiente de vinculación y excluir del total listo para Expertus. Confirmar interpretación provisional de metraje y madre con cliente (no inventar datos).
+- [ ] Conversión: P1-12 + P1-11 en papel higiénico; P1-13 en servilletas. Cotejar pallets únicos, jabas y peso persistido; consumo registrado por material/código maestro/UM, subtotales por UM; no mezclar unidades, turnos ni productos; excluir pendientes/anulados.
+- [ ] PDF de ambos reportes: conciliación de totales con vista y registros fuente de la misma consulta, jerarquía visual de Bobinas; probar sin datos y múltiples turnos/productos. Excel fuera del alcance aprobado.
+- [ ] P1-11 v5: probar tres posiciones (primera obligatoria, opcionales conforme contrato), material por receta, unidad y consumo, captura online y offline.
+- [ ] P1-13 v5: probar papel/servilletas según máquina asignada, consumo en KG y unidad distinta (PANUELERA dispone de material UN), pallet opcional conforme contrato. Verificar saldo inicial + ingreso − saldo final y peso de producción en KG.
+- [ ] Dispositivos: cargar versión nueva con conexión y preparar nuevamente con OT vigente iniciada; preservar colas y borradores; comprobar cierre/reapertura, móvil/desconexión, reconexión y ACK idempotente sin duplicados. Reintentos históricos conservan contrato original; no borrar pendientes v4.
+- [ ] Regresión representativa: Bobinas PDF, P1-32 por máquina, P1-11 offline, formularios históricos v4, autorización/OT y demás formularios no modificados.
+
+El equipo dispone de fechas y máquinas de referencia del ensayo para iniciar la conciliación. Los totales concretos se comparten por el canal del proyecto, no en el repositorio público.
+
+## Backlog técnico — siguiente release (no implementar ni desplegar todavía)
+
+| ID | Prioridad propuesta | Pendiente y criterio de cierre |
+| --- | --- | --- |
+| RPROD-T01 | Alta, antes de otro despliegue | Fijar Starlette tras comprobar compatibilidad con FastAPI y resto de dependencias. En VPS pasó 1.11.2 (anterior 1.10.0) por dependencia no fijada. Probar instalación limpia reproducible, pip check, probe HTTP real /health y CI integral; no parchear venv a mano en producción. |
+| RPROD-T02 | Alta, antes de otro despliegue con migraciones | Endurecer activación y recuperación de OPS: rollback solo a release declarado compatible con esquema efectivo; no fallback automático a v4 ni confiar en puntero obsoleto. Registrar release activo/recuperación y probar fallo de healthcheck en esquema migrado, sin pérdida de capturas ni activación incompatible. |
+| RPROD-T03 | Alta | QA de cola offline al cruzar versiones: verificar conservación del payload original v4, recepción 202 con form_version_changed y revisión sin registrar como v5; tratar pendiente previo preparation_expired, sin borrar ni reescribir automáticamente. Probar reintentos, revisión autorizada y no duplicación. La existencia del motivo fue comprobada, no el tránsito real de un dispositivo durante el corte. |
+| RPROD-T04 | Funcional, condicionado al cliente | Resolver interpretación provisional de metraje P1-07 y vinculación de madres a catálogo. Mantener la regla actual de solo KG declarados, pendientes fuera de Expertus. Si el usuario aprueba otro contrato, diseñar versionado sin alterar históricos ni fabricar vínculo. |
+| RPROD-T05 | Diferido | Excel: nueva autorización funcional cuando corresponda; mismos totales PDF/Excel y misma fuente de consolidación. No incluir en el próximo despliegue por defecto. |
+
+Prioridades propuestas; no son fallos observados de captura en producción ni cambios ya implementados. Recibir observaciones del cliente, consolidar correcciones aprobadas en el siguiente PR funcional sobre la base real, revisar CI del SHA exacto, y repetir metodología canónica de artefacto, respaldo, activación segura y QA. No modificar VPS, base, flags o permisos con este cierre documental.
