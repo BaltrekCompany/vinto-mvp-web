@@ -81,6 +81,16 @@ def conversion_reference_bundle(connection, *, machine_id, machine_code,
             str(code): str(description) for code, description in descriptions
             if description
         }
+        # RPROD-03A: this extra map is part of the signed reference digest.
+        # Legacy v3/v4 snapshots keep their exact KG contract and shape.
+        if form_version >= 5:
+            from app.conversion_material_units import material_units
+            verified = material_units(connection, article_code)
+            references["recipe_material_units"] = {item["code"]: item["unit"] for item in verified["items"]}
+            references["recipe_material_labels"] = {item["code"]: item["name"] for item in verified["items"]}
+            references["recipe_material_missing_codes"] = verified["missing_codes"]
+            if not verified["items"]:
+                raise ConversionReferencesUnavailable("recipe_material_units_unavailable")
     if form_code in {"VINTO-P1-12", "VINTO-P1-13"}:
         if form_for_machine(machine_code) != form_code:
             raise ConversionReferencesUnavailable("form_machine_mismatch")
@@ -89,12 +99,16 @@ def conversion_reference_bundle(connection, *, machine_id, machine_code,
         ):
             nominal = _nominal(connection, article_code)
             if nominal is None:
-                raise ConversionReferencesUnavailable("pallet_weight_unavailable")
-            references["pallet"] = {
-                "nominal_weight_kg": str(nominal[0]),
-                "source_sha256": str(nominal[1]),
-                "number_allocated": False,
-            }
+                # P113 v5 permits a consumption-only capture, just as Online.
+                # No pallet may be allocated without authorized nominal weight.
+                if not (form_code == "VINTO-P1-13" and form_version >= 5):
+                    raise ConversionReferencesUnavailable("pallet_weight_unavailable")
+            else:
+                references["pallet"] = {
+                    "nominal_weight_kg": str(nominal[0]),
+                    "source_sha256": str(nominal[1]),
+                    "number_allocated": False,
+                }
     bundle = {
         "schema": "vinto.foff.conversion.references.v1",
         "machine_code": machine_code,

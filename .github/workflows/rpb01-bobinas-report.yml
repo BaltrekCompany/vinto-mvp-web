@@ -12,6 +12,28 @@ on:
       - 'lib/vinto/bobinas-production-report*.ts'
       - 'app/page.tsx'
       - 'scripts/rpb01-bobinas-report-ui.test.mjs'
+      - 'backend/app/reports/rewinding_production_*.py'
+      - 'backend/tests/test_rprod02_*.py'
+      - 'components/vinto/rewinding-production-report.tsx'
+      - 'components/vinto/sector-central.tsx'
+      - 'lib/vinto/rewinding-production-report*.ts'
+      - 'scripts/rprod02-rewinding-report-ui.test.mjs'
+      - 'backend/app/conversion_material_units.py'
+      - 'backend/app/production_access.py'
+      - 'backend/app/p111_recipe_policy.py'
+      - 'backend/app/p113_recipe_policy.py'
+      - 'backend/app/foff_conversion_references.py'
+      - 'backend/app/foff_conversion_sync_router.py'
+      - 'backend/tests/test_rprod03a_*.py'
+      - 'backend/migrations/0041_conversion_consumption_units_v5.sql'
+      - 'lib/vinto/conversion-material-units.ts'
+      - 'lib/vinto/use-conversion-materials.ts'
+      - 'scripts/rprod03a-conversion-v5.test.mjs'
+      - 'backend/app/reports/conversion_production_*.py'
+      - 'backend/tests/test_rprod03b_conversion_report.py'
+      - 'components/vinto/conversion-production-report.tsx'
+      - 'lib/vinto/conversion-production-report*.ts'
+      - 'scripts/rprod03b-conversion-report-ui.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -34,9 +56,48 @@ jobs:
         run: python -m pip install -r backend/requirements.txt pytest
       - name: Verify PDF, aggregation and permissions without production database
         working-directory: backend
-        run: python -B -m pytest -q tests/test_rpb01_bobinas_report.py
+        run: python -B -m pytest -q tests/test_rpb01_bobinas_report.py tests/test_rprod02_rewinding_report.py tests/test_rprod03a_material_units.py tests/test_rprod03b_conversion_report.py
       - uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
       - name: Verify report is mounted, has date and machine only and exports PDF
-        run: node --test scripts/rpb01-bobinas-report-ui.test.mjs
+        run: node --test scripts/rpb01-bobinas-report-ui.test.mjs scripts/rprod02-rewinding-report-ui.test.mjs scripts/rprod03a-conversion-v5.test.mjs scripts/rprod03b-conversion-report-ui.test.mjs
+
+  rprod02-pg17:
+    name: RPROD-02 production report on isolated PG17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: rprod-disposable-ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      APP_ENV: ci
+      TEST_DATABASE_URL: postgresql://ci_admin:rprod-disposable-ci@127.0.0.1:5432/vinto_ci_test
+      TEST_ADMIN_DATABASE_URL: postgresql://ci_admin:rprod-disposable-ci@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://ci_admin:rprod-disposable-ci@127.0.0.1:5432/vinto_ci_unused
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install pinned backend and pytest
+        run: python -m pip install -r backend/requirements.txt pytest
+      - name: Verify source data, permissions and PDF in ephemeral database
+        working-directory: backend
+        run: python -B -m pytest -q tests/test_rprod02_pg17.py tests/test_rprod03a_material_units_pg17.py tests/test_rprod03a_conversion_v5_pg17.py

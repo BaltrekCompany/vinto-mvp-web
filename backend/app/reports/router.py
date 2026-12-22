@@ -24,6 +24,18 @@ from app.reports.bobinas_production_service import (
     BobinasReportForbidden, BobinasReportSourceError, get_bobinas_report,
 )
 
+from app.reports.rewinding_production_schemas import RewindingMachine, RewindingProductionReport
+from app.reports.rewinding_production_service import (
+    RewindingReportForbidden, RewindingReportSourceError, get_rewinding_report,
+)
+from app.reports.rewinding_production_pdf import rewinding_pdf
+
+from app.reports.conversion_production_schemas import ConversionMachine, ConversionProductionReport
+from app.reports.conversion_production_service import (
+    ConversionReportForbidden, ConversionReportSourceError, get_conversion_report,
+)
+from app.reports.conversion_production_pdf import conversion_pdf
+
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/reports", tags=["Reportes"])
 
@@ -96,3 +108,72 @@ def bobinas_production_pdf(
         headers={"Content-Disposition": f'attachment; filename="bobinas-{date_value.isoformat()}-{machine}.pdf"',
                  "Cache-Control": "private, no-store"},
     )
+
+def _rewinding_report(connection, user, date_value, machine):
+    try:
+        return get_rewinding_report(connection, sectors=user.sectors, operating_date=date_value, machine=machine)
+    except RewindingReportForbidden:
+        raise HTTPException(status_code=403, detail="Permiso insuficiente") from None
+    except RewindingReportSourceError:
+        logger.warning("Rewinding production report unavailable: invalid source record")
+        raise HTTPException(status_code=503, detail="Reporte no disponible") from None
+
+
+@router.get("/rewinding-production", response_model=RewindingProductionReport)
+def rewinding_production_report(
+    response: Response,
+    date_value: date = Query(alias="date"),
+    machine: RewindingMachine = Query(),
+    user: AuthenticatedUser = Depends(require_permission(REPORT_READ)),
+    connection=Depends(get_connection),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return _rewinding_report(connection, user, date_value, machine)
+
+
+@router.get("/rewinding-production/pdf")
+def rewinding_production_pdf(
+    date_value: date = Query(alias="date"),
+    machine: RewindingMachine = Query(),
+    user: AuthenticatedUser = Depends(require_permission(REPORT_READ)),
+    connection=Depends(get_connection),
+):
+    report = _rewinding_report(connection, user, date_value, machine)
+    return Response(content=rewinding_pdf(report), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="rebobinado-{date_value.isoformat()}-{machine}.pdf"',
+                             "Cache-Control": "private, no-store"})
+
+
+def _conversion_report(connection, user, date_value, machine):
+    try:
+        return get_conversion_report(connection, sectors=user.sectors, operating_date=date_value, machine=machine)
+    except ConversionReportForbidden:
+        raise HTTPException(status_code=403, detail="Permiso insuficiente") from None
+    except ConversionReportSourceError:
+        logger.warning("Conversion production report unavailable: invalid source record")
+        raise HTTPException(status_code=503, detail="Reporte no disponible") from None
+
+
+@router.get("/conversion-production", response_model=ConversionProductionReport)
+def conversion_production_report(
+    response: Response,
+    date_value: date = Query(alias="date"),
+    machine: ConversionMachine = Query(),
+    user: AuthenticatedUser = Depends(require_permission(REPORT_READ)),
+    connection=Depends(get_connection),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return _conversion_report(connection, user, date_value, machine)
+
+
+@router.get("/conversion-production/pdf")
+def conversion_production_pdf(
+    date_value: date = Query(alias="date"),
+    machine: ConversionMachine = Query(),
+    user: AuthenticatedUser = Depends(require_permission(REPORT_READ)),
+    connection=Depends(get_connection),
+):
+    report = _conversion_report(connection, user, date_value, machine)
+    return Response(content=conversion_pdf(report), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="conversion-{date_value.isoformat()}-{machine}.pdf"',
+                             "Cache-Control": "private, no-store"})

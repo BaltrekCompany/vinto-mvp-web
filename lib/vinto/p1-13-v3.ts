@@ -1,5 +1,6 @@
 // CV-P113-01: contrato productivo v3. El historial v1/v2 se mantiene en legacy.
 import { defineCandidateForm, type CandidateDraft, type FieldSpec } from "./candidate-form.ts";
+import { hasMatchingUnit, type UnitMap } from "./conversion-material-units.ts";
 import { materialOptionsFor } from "./p1-11-v3.ts";
 import { P113_FIELDS, P1_13_CODE } from "./p1-13.ts";
 import { calculatedConsumption } from "./p1-11-v3.ts";
@@ -53,3 +54,25 @@ export function checkP113Recipe(draft: CandidateDraft, productCode: string): str
         return "Tipo de bobina: selecciona un material de la receta del producto de la OT.";
     return null;
 }
+
+
+// V5 captures retain the master UM; old fields are read only for historical rows.
+export const P113_V5_FIELDS: readonly FieldSpec[] = [
+    ...P113_V4_FIELDS.map(field => field.key.endsWith("_kg") ?
+        { ...field, key: field.key.replace("_kg", "_um"), sinceVersion: 5 } : field),
+    { key: "unidad_medida", label: "UM", kind: "text", required: true, sinceVersion: 5 },
+];
+const v5Base = defineCandidateForm(P1_13_CODE, P113_V5_FIELDS, {
+    legacy: [...P113_LEGACY_FIELDS, ...P113_V4_FIELDS.filter(f=>f.key.endsWith("_kg")).map(f=>({...f,label:f.label+" (kg)"}))],
+});
+export const P113_V5 = {
+    ...v5Base,
+    createAttempt: (...args: Parameters<typeof v5Base.createAttempt>): ReturnType<typeof v5Base.createAttempt> => {
+        const quantity = (args[0].cantidad_jabas ?? "").trim();
+        if (quantity && (!/^\d{1,9}$/.test(quantity) || Number(quantity) < 1))
+            return {ok:false,errors:["Cantidad de jabas: si se indica, debe ser un entero positivo."]};
+        return v5Base.createAttempt(...args);
+    },
+};
+export const checkP113Unit = (draft: CandidateDraft, units: UnitMap): string | null =>
+    hasMatchingUnit(draft,"tipo_bobina",units) ? null : "Selecciona un material con UM vigente del maestro.";

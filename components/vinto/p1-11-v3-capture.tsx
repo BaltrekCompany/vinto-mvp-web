@@ -5,11 +5,13 @@ import { toast } from "sonner";
 import { CaptureNotice, CaptureShell, ContextStrip, SubmitBar, contextItems } from "@/components/vinto/capture-kit";
 import { SUBMIT_MESSAGES, submitAttemptOf, submitMessage, type SubmitDepsOf } from "@/lib/vinto/capture-core";
 import { P111RecipeRows } from "@/components/vinto/p111-recipe-rows";
+import { materialSelection } from "@/lib/vinto/conversion-material-units";
+import { useConversionMaterials } from "@/lib/vinto/use-conversion-materials";
 import { setCell, type RowError } from "@/lib/vinto/capture-groups";
 import { getDeviceKey } from "@/lib/vinto/device";
 import { getP111, submitP111 } from "@/lib/vinto/p1-11-api";
 import type { P111Capture, P111Submission } from "@/lib/vinto/p1-11";
-import { createP111V3Attempt, emptyP111V3Draft, materialOptionsFor, type P111V3Attempt, type P111V3Draft, type P111V3Payload } from "@/lib/vinto/p1-11-v3";
+import { createP111V3Attempt, emptyP111V3Draft, type P111V3Attempt, type P111V3Draft, type P111V3Payload } from "@/lib/vinto/p1-11-v3";
 import type { CaptureContext } from "@/lib/vinto/orders";
 import { beginSessionOperation } from "@/lib/vinto/session-epoch";
 
@@ -31,7 +33,8 @@ const REAL_API: SubmitDepsOf<P111V3Payload, P111Submission, P111Capture> = {
 };
 export function P111RecipeCaptureForm({ context, online, attempt, setAttempt, back, onSubmitted,
     onAssignmentChanged, onSessionLost, user, api = REAL_API }: Props) {
-    const [draft, setDraft] = useState<P111V3Draft>(() => attempt ? structuredClone(attempt.draft) as P111V3Draft : emptyP111V3Draft());
+    const {version,materials,units,loading,error,missing,refresh}=useConversionMaterials(context,"VINTO-P1-11",online);
+    const [draft, setDraft] = useState<P111V3Draft>(() => attempt ? structuredClone(attempt.draft) as P111V3Draft : emptyP111V3Draft(undefined,version));
     const [errors, setErrors] = useState<RowError[]>([]);
     const [sending, setSending] = useState(false);
     const [notice, setNotice] = useState<string | null>(attempt ? SUBMIT_MESSAGES.uncertain : null);
@@ -39,10 +42,11 @@ export function P111RecipeCaptureForm({ context, online, attempt, setAttempt, ba
     const busy = useRef(false);
     const locked = sending || attempt !== null || saved !== null;
     const rows = draft.groups.bobinas ?? [];
-    const materials = materialOptionsFor(context.productCode);
     const updateCell = (rowKey: string, key: string, value: string) =>
         setDraft(old => ({ ...old, groups: { ...old.groups,
-            bobinas: setCell(old.groups.bobinas ?? [], rowKey, key, value) } }));
+            bobinas: key==="tipo_material" && version>=5 ?
+                (old.groups.bobinas??[]).map(row=>row.rowKey===rowKey?{...row,cells:materialSelection(row.cells,key,value,units,version)}:row) :
+                setCell(old.groups.bobinas ?? [], rowKey, key, value) } }));
     const displayContext = contextItems(context).map(item =>
         item.label === "Producto" ? { ...item, value: context.productCode + " · " + context.productName } : item);
 
@@ -52,7 +56,7 @@ export function P111RecipeCaptureForm({ context, online, attempt, setAttempt, ba
         if (!online) { setNotice(SUBMIT_MESSAGES.offline); return; }
         let current = attempt;
         if (!current) {
-            const created = createP111V3Attempt(draft, context.assignmentId, getDeviceKey(), context.productCode);
+            const created = createP111V3Attempt(draft, context.assignmentId, getDeviceKey(), context.productCode, undefined, version, units);
             if (!created.ok) {
                 setErrors(created.errors);
                 setNotice([SUBMIT_MESSAGES.invalid, ...created.errors.filter(e => !e.group).map(e => e.message)].join(" "));
@@ -98,7 +102,8 @@ export function P111RecipeCaptureForm({ context, online, attempt, setAttempt, ba
             Operador autenticado: {user.display_name}. El usuario se registra mediante la sesión del servidor.
         </p>}
         <section className="border-b px-5 py-6" data-p111-v3="consumo-bobinas">
-            <P111RecipeRows rows={rows} materials={materials} productCode={context.productCode} locked={locked} errors={errors} updateCell={updateCell}/>
+            {version>=5&&(loading||error||missing.length>0)&&<p role="status" className="mb-3 text-sm text-amber-800">{loading?"Consultando unidades del maestro…":error?"No se pudo consultar el maestro.":("Materiales sin UM disponible: "+missing.join(", "))} {error&&<button type="button" onClick={refresh} className="underline">Reintentar</button>}</p>}
+            <P111RecipeRows rows={rows} version={version} materials={materials} productCode={context.productCode} locked={locked} errors={errors} updateCell={updateCell}/>
             <label className="mt-5 block max-w-2xl text-sm font-semibold text-slate-900">Observaciones (opcional)
                 <textarea value={draft.observaciones} disabled={locked} onChange={e => setDraft(old => ({ ...old, observaciones: e.target.value }))}
                     className="mt-2 min-h-16 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm font-normal text-slate-950"/>

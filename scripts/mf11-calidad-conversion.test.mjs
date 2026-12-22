@@ -51,6 +51,7 @@ before(async () => {
     'export { P124, P124_FIELDS, P1_24_CODE } from "@/lib/vinto/p1-24";', 'export { P125, P125_FIELDS } from "@/lib/vinto/p1-25";',
     'export { labelFor } from "@/lib/vinto/candidate-form";',
     'export { P112, P112_FIELDS, P112_LABELS, P1_12_CODE } from "@/lib/vinto/p1-12";', 'export { P113, P113_FIELDS, P1_13_CODE } from "@/lib/vinto/p1-13";', 'export { P116, P116_FIELDS, P1_16_CODE } from "@/lib/vinto/p1-16";',
+    'export { P113_V3, P113_V4, P113_V5 } from "@/lib/vinto/p1-13-v3";',
     'export { P111_HOUR_FIELDS, P1_11_CODE, emptyP111Draft, normalizeP111Draft, parseP111Capture } from "@/lib/vinto/p1-11";',
   ].join("\n"));
   ui = await bundle(rel, "ui");
@@ -186,14 +187,22 @@ const convScreen = (screen, machine) => server.renderToStaticMarkup(React.create
 // MF-12B: P1-16 pasó a la versión 3 (una pesada por captura); sus horas se prueban en mf12b-fibra-merma.test.mjs
 const forms = () => [["p113", ui.P113, "OMET_I", 20, 2]]; // P1-12 v4 ya tiene un circuito independiente de pallet; estos son los contratos históricos de horas generales.
 
-test("P1-13: contrato histórico v2 conserva las horas, el nuevo v3 separa bobina y pallet", () => {
+test("P1-13: v2 conserva las horas; v3/v4 separan bobina y pallet y v5 registra UM", () => {
   const old = ui.P113;
   assert.equal(old.fields.length, 20, "v2 histórica conserva sus veinte campos");
   assert.ok(old.fields.some(f => f.key === "hora_inicio" && f.required));
   assert.ok(old.fields.some(f => f.key === "hora_fin" && f.required));
+  const historicalKeys = ["tipo_bobina", "numero_bobina", "saldo_inicial_kg", "ingreso_kg", "saldo_final_kg", "cantidad_jabas", "hora_inicio", "hora_fin", "observaciones"];
+  for (const historical of [ui.P113_V3, ui.P113_V4]) {
+    assert.deepEqual(historical.fields.map(f => f.key), historicalKeys, "v3/v4 conservan sus nueve campos originales");
+  }
   const current = ui.CONVERSION_CANDIDATES.p113;
-  assert.equal(current.form.fields.length, 9, "v3 declara solo nueve entradas");
-  assert.ok(current.form.fields.some(f => f.key === "tipo_bobina"));
+  assert.equal(current.form, ui.P113_V5, "el candidato vigente usa el contrato v5");
+  assert.deepEqual(current.form.fields.map(f => f.key),
+    historicalKeys.map(key => key.replace(/_kg$/, "_um")).concat("unidad_medida"), "v5 conserva los otros campos y añade la UM");
+  assert.ok(current.form.fields.find(f => f.key === "unidad_medida")?.required, "v5 exige UM");
+  assert.deepEqual(current.form.fields.filter(f => f.required).map(f => f.key), ["tipo_bobina", "numero_bobina", "unidad_medida"]);
+  assert.ok(current.form.legacy.some(f => f.key === "saldo_inicial_kg"), "los saldos históricos en KG permanecen legibles");
   assert.ok(current.form.fields.some(f => f.key === "cantidad_jabas"));
   assert.deepEqual(current.sections.map(s => s.title), ["Consumo de bobina", "Producción por pallet"]);
   assert.equal(current.sections.some(s => /Sobreempaque e insumos/.test(s.title)), false);

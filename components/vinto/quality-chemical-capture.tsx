@@ -6,7 +6,7 @@ import {Input} from "@/components/ui/input";
 import {Textarea} from "@/components/ui/textarea";
 import {requestJson} from "@/lib/vinto/central-http";
 import {getDeviceKey} from "@/lib/vinto/device";
-import {beginSessionOperation} from "@/lib/vinto/session-epoch";
+import { beginSessionOperation } from "@/lib/vinto/session-epoch";
 import {P132_CODE,parseP132Data,initialP132Draft,readP132Draft,buildP132Values,type P132Prepared,type P132Data,type P132Row} from "@/lib/vinto/p132-machine";
 import {useQualityOfflineDraftEditor,type QualityDraftPort} from "@/lib/vinto/use-quality-offline-draft-editor";
 import type {QualityOfflineQueuePort} from "@/lib/vinto/quality-offline-queue-port";
@@ -55,28 +55,51 @@ function Editor({data,offline,online,back,onSubmitted,onSessionLost,machineCode}
   const e=readP132Draft(before);
   return {...before,p132_values:JSON.stringify({...e,rows:{...e.rows,[id]:{flow:e.rows[id]?.flow??"",usage:e.rows[id]?.usage??"",[field]:value}}})};
  });
- const send=async()=>{
-  if(sending.current||(!offline&&!online)||editor.blocked)return;
-  const live=beginSessionOperation();sending.current=true;setBusy(true);setNotice("");
-  try{
-   const values=buildP132Values(data,draft);
-   if(offline){
-    if(!await editor.flush(draft)||!live())throw Error("No se pudo guardar el borrador cifrado.");
-    await offline.queue({target:{kind:"machine",machineCode,formCode:P132_CODE},formVersion:offline.formVersion,
-     scopeSnapshotId:offline.scopeSnapshotId,contextVersion:offline.contextVersion,values:draft});
-    if(live())onSubmitted();return;
-   }
-   const payload=pending??{capture_id:crypto.randomUUID(),assignment_id:c.assignment_id,form_code:P132_CODE,device_key:getDeviceKey(),values};
-   setPending(payload);
-   const r=await requestJson(path(machineCode)+"/captures",{method:"POST",body:payload,signal:AbortSignal.timeout(20000)},ack);
-   if(!live())return;
-   if(r.ok&&r.data.id===payload.capture_id&&r.data.assignmentId===c.assignment_id){setPending(null);onSubmitted();return;}
-   if(!r.ok&&r.status===401){onSessionLost();return;}
-   if(!r.ok&&[403,404,409,422].includes(r.status)){setPending(null);setNotice("El servidor rechazó la captura. Revisa la concesión, la línea vigente y el registro del turno.");return;}
-   setNotice("Resultado incierto. Reintenta el mismo envío.");
-  }catch(e){if(live())setNotice(e instanceof Error?e.message:"No se confirmó el registro; reintenta.");}
-  finally{sending.current=false;setBusy(false);}
- };
+    async function send() {
+        const live = beginSessionOperation();
+        if (sending.current || (!offline && !online) || editor.blocked) return;
+        sending.current = true;
+        setBusy(true);
+        setNotice("");
+        try {
+            const values = buildP132Values(data, draft);
+            if (offline) {
+                const flushed = await editor.flush(draft);
+                if (!live()) return;
+                if (!flushed) throw Error("No se pudo guardar el borrador cifrado.");
+                await offline.queue({target:{kind:"machine",machineCode,formCode:P132_CODE},formVersion:offline.formVersion,scopeSnapshotId:offline.scopeSnapshotId,contextVersion:offline.contextVersion,values:draft});
+                if (!live()) return;
+                onSubmitted();
+                return;
+            }
+            const payload = pending ?? {capture_id:crypto.randomUUID(),assignment_id:c.assignment_id,form_code:P132_CODE,device_key:getDeviceKey(),values};
+            setPending(payload);
+            const r = await requestJson(path(machineCode)+"/captures",{method:"POST",body:payload,signal:AbortSignal.timeout(20000)},ack);
+            if (!live()) return;
+            if (r.ok && r.data.id === payload.capture_id && r.data.assignmentId === c.assignment_id) {
+                setPending(null);
+                onSubmitted();
+                return;
+            }
+            if (!r.ok && r.status === 401) {
+                onSessionLost();
+                return;
+            }
+            if (!r.ok && [403,404,409,422].includes(r.status)) {
+                setPending(null);
+                setNotice("El servidor rechazó la captura. Revisa la concesión, la línea vigente y el registro del turno.");
+                return;
+            }
+            setNotice("Resultado incierto. Reintenta el mismo envío.");
+        } catch (e) {
+            if (!live()) return;
+            setNotice(e instanceof Error ? e.message : "No se confirmó el registro; reintenta.");
+        } finally {
+            sending.current = false;
+            setBusy(false);
+        }
+    }
+
  return <main className="min-h-screen bg-[#f1f4f3] px-3 py-5 text-slate-950">
  <section className="mx-auto max-w-5xl overflow-hidden rounded-xl border bg-white shadow-sm">
   <header className="bg-[#123f32] p-5 text-white"><Button variant="ghost" disabled={!!pending||busy||editor.saving} onClick={back}>Volver</Button><h1 className="mt-2 text-2xl font-extrabold">Consumo de químicos</h1><p className="text-sm">VINTO-P1-32 · {offline?"Offline":"Online"}</p></header>
