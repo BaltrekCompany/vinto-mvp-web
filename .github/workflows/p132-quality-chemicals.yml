@@ -1,0 +1,95 @@
+name: P1-32 Quality chemicals and P1-11 offline
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/p132-quality-chemicals.yml'
+      - 'backend/app/quality/chemical_catalog.py'
+      - 'backend/app/quality/p132_machine.py'
+      - 'components/vinto/p111-recipe-rows.tsx'
+      - 'components/vinto/foff-conversion-workspace.tsx'
+      - 'lib/vinto/p132-machine.ts'
+      - 'lib/vinto/p111-offline.ts'
+      - 'scripts/p111-offline-recipe.test.mjs'
+      - 'backend/app/quality/capture_service.py'
+      - 'backend/app/quality/router.py'
+      - 'backend/app/authz/policies.py'
+      - 'backend/migrations/0037_quality_chemical_catalog.sql'
+      - 'backend/migrations/0038_p132_official_chemical_master.sql'
+      - 'backend/migrations/0039_p132_recipe_units_v2.sql'
+      - 'backend/migrations/0040_p132_recipe_material_master.sql'
+      - 'backend/seed_data/forms/VINTO-P1-32.json'
+      - 'backend/seed_data/manifest.json'
+      - 'backend/tests/test_quality_chemical_catalog.py'
+      - 'backend/tests/test_p132_preflight_migrations.py'
+      - 'backend/tests/test_quality_bobbin_authz.py'
+      - 'components/vinto/quality-chemical-capture.tsx'
+      - 'components/vinto/quality-bobbin-inbox.tsx'
+      - 'components/vinto/quality-bobbin-history.tsx'
+      - 'lib/vinto/p1-32-history.ts'
+      - 'lib/vinto/quality-history*.ts'
+      - 'app/page.tsx'
+      - 'scripts/p132-quality-chemicals-ui.test.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  p132-pg17:
+    name: P1-32 permissions, recipes and machine captures (isolated PG17)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: p132-disposable-ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      APP_ENV: ci
+      TEST_DATABASE_URL: postgresql://ci_admin:p132-disposable-ci@127.0.0.1:5432/vinto_ci_test
+      TEST_ADMIN_DATABASE_URL: postgresql://ci_admin:p132-disposable-ci@127.0.0.1:5432/postgres
+      DATABASE_URL: postgresql://ci_admin:p132-disposable-ci@127.0.0.1:5432/vinto_ci_unused
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install pinned backend and pytest
+        run: python -m pip install -r backend/requirements.txt pytest
+      - name: Compile changed quality modules
+        run: python -B -m compileall -q backend/app/quality backend/app/authz/policies.py backend/tests/test_quality_chemical_catalog.py backend/tests/test_quality_bobbin_authz.py backend/tests/test_p132_preflight_migrations.py
+      - name: Test catalogue and P1-32 authorization, snapshots, retries and duplicates
+        working-directory: backend
+        run: |
+          python -B -m pytest -q tests/test_quality_chemical_catalog.py tests/test_quality_bobbin_authz.py::P132ChemicalCaptureTests tests/test_p132_preflight_migrations.py
+  p132-ui:
+    name: P1-32 TypeScript and frontend contract tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+      - name: Install pinned pnpm and dependencies
+        run: |
+          npm install -g pnpm@11.25.0
+          pnpm install --frozen-lockfile
+      - name: Verify P1-32 guards
+        run: node --test scripts/p132-quality-chemicals-ui.test.mjs scripts/p111-offline-recipe.test.mjs scripts/p1-11-v3.test.mjs
+      - name: TypeScript check
+        run: pnpm exec tsc --noEmit

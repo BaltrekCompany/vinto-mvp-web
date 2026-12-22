@@ -132,7 +132,7 @@ jobs:
         run: |
           python -B - <<'PY'
           from migrate import read_migrations
-          last=[x.filename for x in read_migrations()][-5:]
+          last=[x.filename for x in read_migrations() if x.filename in {"0032_rewinding_export_backend.sql","0033_offline_conversion_review.sql","0034_offline_rebobinado_review.sql","0035_rebobinado_p110_review.sql","0036_offline_bobinas_review.sql"}]
           expected=["0032_rewinding_export_backend.sql","0033_offline_conversion_review.sql","0034_offline_rebobinado_review.sql","0035_rebobinado_p110_review.sql","0036_offline_bobinas_review.sql"]
           assert last==expected, (last,expected)
           print("FOFF07_MIGRATION_SEQUENCE=PASS")

@@ -9,7 +9,7 @@
 No hay flags ni variables de entorno que habiliten sectores o formularios: la fuente de verdad sigue siendo app/sectors.py y la política de capture_service. No escribe nada.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from uuid import UUID
 from pydantic import BaseModel
 
@@ -137,6 +137,54 @@ def pallet_preview(assignment_id: UUID, user: AuthenticatedUser = Depends(requir
     if form_code is None or not is_eligible(connection, user, Operation.PRODUCTION_CAPTURE, result["machine"], form_code):
         raise HTTPException(status_code=404, detail="Asignacion no disponible")
     return PalletPreviewOut(**result)
+
+@router.get("/conversion-materials")
+def conversion_materials(assignment_id: UUID, form_code: str, response: Response,
+                         user: AuthenticatedUser = Depends(require_permission(PRODUCTION_CAPTURE)),
+                         connection=Depends(get_connection)):
+    """Recipe and UM of the active authorized line, never an arbitrary article lookup."""
+    from app.conversion_material_units import FORMS, material_units
+    from app.capture_errors import CaptureValidationError
+    from app.assignments import service as assignment_service, execution_read
+    from app.authz import visibility
+    from app.authz.engine import authorize
+    from app.authz.policies import Operation
+    from app.config import settings
+    from app.sectors import SECTOR_CONVERSION
+    from app.production_pallets import P112_MACHINES, P113_MACHINES
+
+    response.headers["Cache-Control"] = "private, no-store"
+    if form_code not in FORMS:
+        raise HTTPException(422, "Formulario no admitido")
+    if SECTOR_CONVERSION not in scoped_sector_codes(user.sectors):
+        raise HTTPException(404, "Asignación no disponible")
+    with connection.transaction():
+        connection.execute("SET TRANSACTION READ ONLY")
+        scope = visibility.authorized_production_machine_codes(connection, user)
+        matched = [entry for entry in assignment_service.list_operational_lines(connection,
+                   sectors=user.sectors, machine_codes=scope)
+                   if str(entry.assignment.id) == str(assignment_id) and entry.stale is False]
+        if len(matched) != 1 or matched[0].assignment.status != "active":
+            raise HTTPException(404, "Asignación no disponible")
+        a = matched[0].assignment
+        machines = P112_MACHINES if form_code == "VINTO-P1-11" else P113_MACHINES
+        if a.machine_code not in machines:
+            raise HTTPException(404, "Asignación no disponible")
+        decision = authorize(connection, user, Operation.PRODUCTION_CAPTURE, a.machine_code, form_code, lock=False)
+        if not decision.allowed or decision.grant_id is None or decision.effective_version is None:
+            raise HTTPException(403, "Formulario no autorizado")
+        if settings.work_order_line_execution_enabled:
+            status = execution_read.read_machine_execution(connection, machine_code=a.machine_code,
+                sectors=user.sectors, machine_codes=scope)
+            if not any(str(x["assignment_id"]) == str(a.id) and x["status"] == "in_production" for x in status["assignments"]):
+                raise HTTPException(409, "Línea no iniciada")
+        try:
+            result = material_units(connection, a.line.article_code)
+        except CaptureValidationError:
+            raise HTTPException(409, "Receta no disponible") from None
+        return {"assignment_id": str(a.id), "machine_code": a.machine_code, "article_code": a.line.article_code,
+                "form_code": form_code, "form_version": decision.effective_version, **result}
+
 
 @router.get("/machines", response_model=ProductionMachinesOut, response_model_exclude_none=True,
             responses={401: {"description": "No autenticado"}, 403: {"description": "Sin permiso de consulta de producción"}, 503: {"description": "Consulta no disponible"}})

@@ -8,6 +8,7 @@
 import type { CandidateCapture } from "./candidate-form.ts"; // solo tipos: se borran al compilar
 import type { QualityApiLike, QualityCapture } from "./quality-captures.ts";
 import type { PhysicalCapture } from "./quality-physical.ts";
+import type { ChemicalCapture } from "./p1-32-history.ts";
 import type { Resource } from "./use-central.ts";
 
 export const PLANT_TIME_ZONE = "America/La_Paz";
@@ -16,10 +17,11 @@ export type QualityHistoryMeta = Omit<QualityCapture, "values">;
 // Detalle que produce el visor de un formulario: unión DISCRIMINADA, cada variante con su propio tipo de captura (nunca se mezclan).
 // "candidate" (INT-02B) reutiliza el parser ESTRICTO de un formulario candidato por bobina (P1-21/P1-24/P1-25/P1-28, candidate-form.ts); su `bobbin` es OPCIONAL en el tipo (otros contextos no la llevan), pero
 // el contexto "bobbin" siempre la incluye: sameIdentity exige su presencia.
-export type HistoryDetail = { kind: "humidity"; capture: QualityCapture } | { kind: "physical"; capture: PhysicalCapture } | { kind: "candidate"; capture: CandidateCapture };
+export type HistoryDetail = { kind: "humidity"; capture: QualityCapture } | { kind: "physical"; capture: PhysicalCapture } | { kind: "candidate"; capture: CandidateCapture } | { kind: "chemical"; capture: ChemicalCapture };
 export type QualityHistoryEntry =
     | { kind: "humidity"; meta: QualityHistoryMeta; capture: QualityCapture } // P1-19 que pasó su validación estricta
     | { kind: "physical"; meta: QualityHistoryMeta; capture: PhysicalCapture } // P1-20 que pasó su validación estricta
+    | { kind: "chemical"; meta: QualityHistoryMeta; capture: ChemicalCapture }
     | { kind: "candidate"; meta: QualityHistoryMeta; capture: CandidateCapture } // candidato por bobina (P1-21/P1-24/P1-25/P1-28) que pasó su validación estricta
     | { kind: "invalid"; meta: QualityHistoryMeta } // formulario con visor cuyos datos NO pasan su validación: error seguro, sin mediciones
     | { kind: "unsupported"; meta: QualityHistoryMeta }; // formulario todavía sin visor: solo metadatos
@@ -39,6 +41,10 @@ export const physicalViewer = (parse: (raw: unknown) => PhysicalCapture | null):
     return capture ? { kind: "physical", capture } : null;
 };
 // Candidato por bobina (P1-21/P1-24/P1-25/P1-28): `parse` es el `parseCapture` ESTRICTO ya existente de esa definición (candidate-form.ts); no se reimplementa ni se relaja.
+export const chemicalViewer = (parse: (raw: unknown) => ChemicalCapture | null): HistoryViewer => (raw) => {
+    const capture = parse(raw);
+    return capture ? { kind: "chemical", capture } : null;
+};
 export const candidateViewer = (parse: (raw: unknown) => CandidateCapture | null): HistoryViewer => (raw) => {
     const capture = parse(raw);
     return capture ? { kind: "candidate", capture } : null;
