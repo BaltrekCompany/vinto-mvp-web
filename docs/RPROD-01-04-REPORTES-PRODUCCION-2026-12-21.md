@@ -138,3 +138,27 @@ El equipo dispone de fechas y máquinas de referencia del ensayo para iniciar la
 | RPROD-T05 | Diferido | Excel: nueva autorización funcional cuando corresponda; mismos totales PDF/Excel y misma fuente de consolidación. No incluir en el próximo despliegue por defecto. |
 
 Prioridades propuestas; no son fallos observados de captura en producción ni cambios ya implementados. Recibir observaciones del cliente, consolidar correcciones aprobadas en el siguiente PR funcional sobre la base real, revisar CI del SHA exacto, y repetir metodología canónica de artefacto, respaldo, activación segura y QA. No modificar VPS, base, flags o permisos con este cierre documental.
+
+## RPROD-05 — actualización de conformidad del cliente (22/12/2026)
+
+El usuario comunica que acaba de revisar los reportes de Rebobinado y Conversión con el cliente y, por el momento, todo está bien. Se registra **conformidad funcional provisional de ambos reportes**, sin observaciones nuevas. No se afirma aceptación exhaustiva de cada criterio de la matriz anterior ni QA completo de P1-11/P1-13 v5, dispositivos, regresiones, metraje o vínculo maestro de madres; verificar estos puntos al retomar. El PASS técnico RPROD_04_DEPLOY se mantiene.
+
+El usuario solicita abordar los pendientes registrados en el próximo incremento. Al comenzar, recuperar explícitamente RPROD-T01 a T05 y el nuevo OFFOP-01 de abajo, revisar alcance/prioridades y consolidar un único despliegue tras CI. Excel sigue registrado como diferido por la decisión anterior de solo PDF; confirmar si ahora debe incorporarse al próximo alcance antes de implementarlo. No hay nueva autorización de deploy en este momento.
+
+## OFFOP-01 — nuevo requerimiento: acceso offline unificado para Operación
+
+**Estado: pendiente de diseño y desarrollo para el siguiente incremento.** Solicitud del usuario del 22/12/2026.
+
+Problema actual: Operación entra/prepara offline por separado en Bobinas, Rebobinado y Conversión. Se quiere replicar el flujo de acceso de Calidad, sin preparar los formularios individualmente.
+
+Flujo solicitado: desde el frontend online de Operación, ofrecer un punto de entrada único «Front operativo Offline»; ingresar la clave local una sola vez, cargar automáticamente los formularios autorizados de los tres módulos y entrar al espacio offline común, desde el que se pueda navegar entre Bobinas, Rebobinado y Conversión. No exigir preparación manual por cada módulo o formulario.
+
+Criterios propuestos para el diseño, sujetos a auditoría de la implementación actual:
+
+- Con conexión y sesión válida, descubrir en backend las asignaciones OT/línea vigentes iniciadas por Supervisión, máquinas y concesiones efectivas de Operación para los tres módulos. Preparar automáticamente solo los formularios correspondientes; no descargar OTs antiguas ni habilitar otros perfiles o permisos.
+- Reutilizar el patrón de Calidad y la infraestructura existente de identidad, clave local por dispositivo, paquetes firmados, cifrado de borradores/colas y sincronización. No cambiar el flujo de Calidad ni volver a pedir la clave por cada módulo. Nunca almacenar la clave en texto plano ni sustituir autenticación del servidor.
+- Mostrar progreso y resultado real de preparación por módulo; permitir tratar fallos parciales o módulos sin asignaciones sin presentar formularios no preparados como disponibles. Al acceder ya sin red, abrir los paquetes previamente descargados y vigentes; un cambio de OT, turno, versión o permisos requiere nueva conexión para refrescar autorizaciones. No prometer descarga de formularios nuevos sin Internet.
+- Mantener contexto por máquina, OT/línea y usuario; no duplicar tarjetas al reabrir o preparar dos veces. Preservar las colas/borradores cifrados históricos y su autor; no borrar ni retipar pendientes v4 a v5. Reutilizar sincronización y manejo de revisión 202.
+- Validar en escritorio y móvil: acceso único, los tres módulos con asignaciones y permisos, ausencia de asignaciones, permisos parciales, desconexión real, cierre/reapertura, nueva preparación sin duplicados, cambio de OT, captura y sincronización idempotente. Regresiones Calidad, formularios v5 y flujos previos Bobinas/Rebobinado/Conversión.
+
+**Recordatorio al retomar VINTO:** antes de proponer cambios, leer metodología en main, este expediente actualizado y los pendientes RPROD-T01–T05 + OFFOP-01. Revisar el estado real de la rama/release y plantear el incremento integrado, sin cambios de producción hasta completar las puertas de CI y despliegue. El acceso unificado aún no está implementado.
