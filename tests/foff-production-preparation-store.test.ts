@@ -33,3 +33,10 @@ test("FOFF-02B.3: without IndexedDB, no plaintext or demo fallback", async () =>
     operatingDate: "2026-11-27", shiftCode: "M", formDefinition: {}, referenceData: {},
   }));
 });
+
+test("MP3 inspection is accepted only for Bobinas MP3", () => {
+  const mp3={...context,sectorCode:"BOBINAS",machineCode:"MP3",formCode:"VINTO-MP3-01"};
+  assert.doesNotThrow(() => validateProductionPreparationContext(mp3));
+  assert.throws(() => validateProductionPreparationContext({...mp3,machineCode:"MP1"}));
+  assert.throws(() => validateProductionPreparationContext({...mp3,sectorCode:"REBOBINADO"}));
+});

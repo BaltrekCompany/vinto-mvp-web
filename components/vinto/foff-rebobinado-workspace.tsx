@@ -42,7 +42,7 @@ type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null;e
 function Field({field,value,onChange,disabled=false,options}:{
   field:RebobinadoField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
 }){
-  const label=`${title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
+  const label=`${(field.key==="formato_3"?"Cortes":title(field.key))}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
   const common={className:"mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900",
     value:value===undefined||value===null?"":String(value),disabled,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>onChange(e.target.value)};
   return <label className="block text-sm font-medium text-slate-800">{label}
@@ -415,7 +415,7 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {visiblePreparations.map(row=>{
               const detail=preparationDetails[row.id];
-              const name=({"VINTO-P1-07":"Registro de producción de bobinas rebobinadas","VINTO-P1-10":"Registro de fardos","VINTO-P1-30":"Producción Perichun"} as Record<string,string>)[row.formCode]??"Formulario de Rebobinado";
+              const name=({"VINTO-P1-07":"Registro de producción de bobinas rebobinadas","VINTO-P1-10":"Registro de fardos","VINTO-P1-29":"Producción Tubetera","VINTO-P1-30":"Producción Perichun"} as Record<string,string>)[row.formCode]??"Formulario de Rebobinado";
               return <button key={row.id} type="button" disabled={busy} onClick={()=>void open(row)}
                 className="group flex min-h-[210px] min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-left text-slate-950 shadow-sm transition-colors hover:border-[#146b4f] hover:bg-emerald-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146b4f] disabled:cursor-not-allowed disabled:opacity-60">
                 <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">Preparado para offline</span>

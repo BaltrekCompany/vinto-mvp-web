@@ -8,7 +8,7 @@ const NAME="vinto-foff-rebobinado-drafts-v1";
 const STORE="drafts";
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const UUID4=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
-const FORM=/^VINTO-P1-(07|30)$/;
+const FORM=/^VINTO-P1-(07|10|29|30)$/;
 type Sealed=Readonly<{format:"aes-gcm-v1";iv:string;ciphertext:string}>;
 export type RebobinadoDraftRow=Readonly<{
   captureId:string;ownerId:string;deviceKey:string;preparationId:string;

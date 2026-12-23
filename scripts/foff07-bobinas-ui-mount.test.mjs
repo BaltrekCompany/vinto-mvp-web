@@ -26,7 +26,7 @@ test("authorized live Bobinas assignment offers online offline-preparation entry
   assert.match(page, /bobEligibleMachine\.bobbin_forms/);
   assert.match(page, /\.filter\(f=>f\.eligible===true\)/);
   assert.match(prep, /data-foff-bobinas="preparation"/);
-  for (const code of ["VINTO-P1-01","VINTO-P1-02","VINTO-P1-03","VINTO-P1-04","VINTO-P1-05","VINTO-P1-31","VINTO-MP3-01"]) {
+  for (const code of ["VINTO-P1-01","VINTO-P1-02","VINTO-P1-03","VINTO-P1-04","VINTO-P1-05","VINTO-P1-06","VINTO-P1-31","VINTO-MP3-01"]) {
     assert.ok(prep.includes(code), "Missing "+code);
   }
 });
