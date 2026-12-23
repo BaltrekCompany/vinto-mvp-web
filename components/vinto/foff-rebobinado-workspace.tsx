@@ -6,12 +6,11 @@
  * Local passphrase is not a backend login and cannot grant a server write.
  */
 import {useCallback,useEffect,useRef,useState} from "react";
+import type {OperationSectorAccess} from "@/lib/vinto/foff-operation-access";
 import {Button} from "@/components/ui/button";
-import {getDeviceKey} from "@/lib/vinto/device";
-import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
-import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
-import {listRebobinadoOfflineProfiles,type RebobinadoOfflineProfile} from "@/lib/vinto/foff-rebobinado-profile";
-import {listProductionPreparations,readProductionPreparation,type ProductionPreparationRecord}
+import {activeSignedPreparations} from "@/lib/vinto/foff-active-preparations";
+import {type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
+import {readProductionPreparation,type ProductionPreparationRecord}
   from "@/lib/vinto/foff-production-preparation-store";
 import {verifyRebobinadoPreparation,verifyRebobinadoReferencePackage,
   type VerifiedRebobinadoPreparation} from "@/lib/vinto/foff-rebobinado-preparation-verify";
@@ -37,7 +36,7 @@ type OpenForm=Readonly<{
   preparation:VerifiedRebobinadoPreparation;capture:VerifiedRebobinadoCapture;
   definition:RebobinadoDefinition;references:R;envelope:R;authority:R;
 }>;
-type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null;embedded?:boolean}>;
+type Props=Readonly<{online:boolean;access:OperationSectorAccess}>;
 
 function Field({field,value,onChange,disabled=false,options}:{
   field:RebobinadoField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
@@ -292,59 +291,12 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   </section>;
 }
 
-export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded=false}:Props){
-  const [profiles,setProfiles]=useState<RebobinadoOfflineProfile[]>([]);
-  const [choice,setChoice]=useState("");
-  const [passphrase,setPassphrase]=useState("");
+export function RebobinadoOfflineWorkspace({online,access}:Props){
+  const {profile:selected,key,identity,preparations,preparationLabels,preparationDetails,activeDetails}=access;
   const [opened,setOpened]=useState<OpenForm|null>(null);
-  const [preparations,setPreparations]=useState<ProductionPreparationRecord[]>([]);
-  const [preparationLabels,setPreparationLabels]=useState<Record<string,string>>({});
-  const [preparationDetails,setPreparationDetails]=useState<Record<string,{article:string;date:string;shift:string;order:string;line:string}>>({});
-  const [activeDetails,setActiveDetails]=useState<Record<string,ActivePreparationDetail>>({});
-  const [key,setKey]=useState<CryptoKey|null>(null);
-  const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
-
   const [machineCode,setMachineCode]=useState("");
-  useEffect(()=>{
-    let active=true;
-    listRebobinadoOfflineProfiles(getDeviceKey().toLowerCase())
-      .then(items=>{if(active)setProfiles(currentUserId?items.filter(p=>p.ownerId===currentUserId.toLowerCase()):items);})
-      .catch(e=>{if(active)setMessage("Sin perfiles disponibles: "+errorText(e));});
-    return()=>{active=false;};
-  },[currentUserId]);
-  const selected=profiles.find(profile=>profile.id===choice)??profiles[0];
-  const unlock=async()=>{
-    if(!selected||busy)return;
-    setBusy(true);setMessage("");
-    try{
-      const vaultKey=await unlockLocalVault(selected.vaultRecord,passphrase);
-      const owner={ownerId:selected.ownerId,deviceKey:selected.deviceKey};
-      const items=await listProductionPreparations(owner);
-      const rebobinados=items.filter(p=>p.sectorCode==="REBOBINADO");
-      const labels:Record<string,string>={};
-      const details:Record<string,{article:string;date:string;shift:string;order:string;line:string}>={};
-      const active:Record<string,ActivePreparationDetail>={};
-      for(const item of rebobinados){
-        try{
-          const data=await readProductionPreparation(owner,vaultKey,item);
-          details[item.id]={article:data.articleCode,date:data.operatingDate,shift:data.shiftCode,order:data.workOrderId,line:data.lineId};
-          const envelope=data.referenceData.preparationEnvelope;
-          if(object(envelope)&&object(envelope.payload)&&
-             typeof envelope.payload.issued_at==="string"&&typeof envelope.payload.expires_at==="string")
-            active[item.id]={operatingDate:data.operatingDate,issuedAt:envelope.payload.issued_at,expiresAt:envelope.payload.expires_at};
-          labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)}`;
-        }catch{
-          labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
-        }
-      }
-      setPreparationLabels(labels);setPreparationDetails(details);setActiveDetails(active);
-      setIdentity(owner);setKey(vaultKey);setPreparations(rebobinados);
-      setPassphrase("");
-    }catch(e){setMessage("No se pudo abrir el perfil cifrado: "+errorText(e));}
-    finally{setBusy(false);}
-  };
   const open=async(row:ProductionPreparationRecord)=>{
     if(!identity||!key||!selected)return;
     setBusy(true);setMessage("");
@@ -357,13 +309,13 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
         ownerId:identity.ownerId,deviceKey:identity.deviceKey,
         assignmentId:row.assignmentId,machineCode:row.machineCode,
         formCode:row.formCode,formVersion:row.formVersion,
-      },Date.parse(String((object(prep.payload)?prep.payload.issued_at:"")))+1000);
+      },Date.now());
       await verifyRebobinadoReferencePackage(refPackage,validated);
       const capture=await verifyRebobinadoCaptureAuthority(authority,selected.capturePin,{
         ownerId:identity.ownerId,deviceKey:identity.deviceKey,
         assignmentId:row.assignmentId,machineCode:row.machineCode,
         formCode:row.formCode,formVersion:row.formVersion,scopeSnapshotId:row.scopeSnapshotId,
-      },validated,Date.parse(String((object(authority.payload)?authority.payload.issued_at:"")))+1000);
+      },validated,Date.now());
       if(validated.context.context_digest!==row.contextDigest||
          validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
       const definition=parseRebobinadoDefinition(data.formDefinition);
@@ -378,32 +330,9 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
   const machines=rebobinadoLocalMachines(currentPreparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
   const visiblePreparations=rebobinadoLocalForms(currentPreparations,activeMachine);
-  return <main className={embedded?"w-full text-slate-950":"min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8"} data-foff-rebobinado="workspace">
-    <div className="mx-auto max-w-5xl space-y-5">
-    {!embedded&&<header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">
-      <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">VINTO · Producción digital</p>
-        <h2 className="mt-1 text-2xl font-bold text-white">Front operativo · Offline</h2>
-        <p className="mt-1 text-sm text-emerald-100">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
-      <Button variant="outline" className="shrink-0 border-white/40 bg-white text-[#123f32] hover:bg-emerald-50 hover:text-[#123f32]" onClick={onExit}>Volver</Button>
-    </header>}
-    {!key?<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-      <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
-      <label className="block text-sm">Operador con preparación previa
-        <select className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900" value={selected?.id??""}
-          onChange={e=>setChoice(e.target.value)}>
-          {profiles.map(p=><option key={p.id} value={p.id}>{p.displayName} · {p.ownerId.slice(0,8)}</option>)}
-        </select>
-      </label>
-      <label className="block text-sm">Clave local de Operación
-        <input type="password" autoComplete="off" className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900"
-          value={passphrase} onChange={e=>setPassphrase(e.target.value)}/>
-      </label>
-      <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
-      {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Rebobinado iniciada y usa «Preparar todos los formularios». Hasta entonces no es posible capturar offline.</p>}
-    </section>:<>
-
-        <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">{embedded?"Máquinas preparadas de Rebobinado":"2. Selecciona la máquina"}</h3>
+  return <div className="w-full space-y-5" data-foff-rebobinado="workspace">
+    <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
+          <h3 className="font-semibold">Máquinas preparadas de Rebobinado</h3>
           {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Rebobinado preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
             {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
               className={activeMachine===code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"}
@@ -411,7 +340,7 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
           </div>}
         </section>
         <section aria-label="Formularios firmados" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">{embedded?"Formularios preparados de Rebobinado":"3. Formularios preparados"} ({visiblePreparations.length})</h3>
+          <h3 className="font-semibold">Formularios preparados de Rebobinado ({visiblePreparations.length})</h3>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {visiblePreparations.map(row=>{
               const detail=preparationDetails[row.id];
@@ -434,11 +363,6 @@ export function RebobinadoOfflineWorkspace({online,onExit,currentUserId,embedded
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
-    </>}
-    {!online&&<p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-      Sin Internet: los borradores permanecen cifrados. Se requiere iniciar sesión online para sincronizar.
-    </p>}
     {message&&<p role="status" className="text-sm text-amber-900">{message}</p>}
-    </div>
-  </main>;
+  </div>;
 }
