@@ -37,3 +37,8 @@ La consulta de PV histórico se separa del conjunto de madres elegibles. Incluye
 
 ### Avance OFFOP-FIX-03
 P1-13 v6: Tipo y número de bobina y UM no son obligatorios incondicionalmente, los saldos requieren material con UM auténtica. Se conserva v5. Una captura no puede estar totalmente vacía, y una captura exclusiva de producción no genera un consumo ficticio en el reporte. Solicitudes firmadas v4/v5 que crucen el corte a v6 deben conservarse en revisión form_version_changed. Migración 0043 y prueba de corte requieren CI PG17; no ejecutar en producción aún.
+
+### Corrección CI y confirmación del usuario (23/12/2026)
+- P1-04: el usuario confirma que el nombre correcto en ambos modos es **Registro de consumo de fibra**; se conserva el título ya incorporado al PR.
+- TUB-02 y RBE-04 fallaron en `test_existing_migrations_are_intact_and_only_the_known_ones_exist`: la lista fija terminaba en 0041. Se agregan exclusivamente los SHA-256 lógicos de 0042 y 0043, verificados sobre los archivos del HEAD, conservando las 41 entradas previas y ambas aserciones del control de integridad. No se modifica ningún SQL.
+- Nuevo CI integral requerido; no implica PASS de las suites restantes ni habilita el despliegue.
