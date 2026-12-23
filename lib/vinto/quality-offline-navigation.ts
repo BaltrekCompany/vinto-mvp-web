@@ -68,7 +68,7 @@ export function groupOfflinePreparedForms<T>(
 
 const LABELS:Readonly<Record<string,string>>={
  "VINTO-P1-18":"Porcentaje de consistencia",
- "VINTO-P1-19":"Registro de humedad",
+ "VINTO-P1-19":"Control de humedad",
  "VINTO-P1-20":"Propiedades físicas de bobina",
  "VINTO-P1-21":"Perfil de gramaje y humedad",
  "VINTO-P1-22":"Grado de refinación Schopper",

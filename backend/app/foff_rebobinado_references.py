@@ -7,6 +7,7 @@ idempotent server admission, never by client-side preparation.
 import hashlib
 
 from app.capture_service import load_fields, load_groups, published_form_version
+from app.foff_presentation import published_presentation
 from app.quality.offline_capture_scope import _canonical
 
 REBOBINADO_CODES = frozenset({"VINTO-P1-07", "VINTO-P1-10", "VINTO-P1-29", "VINTO-P1-30"})
@@ -35,10 +36,13 @@ def rebobinado_reference_bundle(connection, *, machine_id, machine_code,
         editable = [field for field in fields if field.source == "manual"]
     else:
         editable = fields
+    name, field_labels, group_labels = published_presentation(connection, version_id)
     definition = {
+        "name": name,
         "fields": [
             {
                 "key": field.key,
+                "label": field_labels[field.id],
                 "value_type": field.value_type,
                 "source": "manual",
                 "required": bool(field.required),
@@ -53,6 +57,7 @@ def rebobinado_reference_bundle(connection, *, machine_id, machine_code,
             {
                 "id": str(group.id),
                 "code": group.code,
+                "label": group_labels[group.id],
                 "display_order": group.display_order,
                 "repeatable": bool(group.repeatable),
                 "min_rows": group.min_rows,

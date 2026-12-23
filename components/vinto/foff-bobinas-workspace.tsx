@@ -41,7 +41,7 @@ type Props=Readonly<{online:boolean;access:OperationSectorAccess}>;
 function Field({field,value,onChange,disabled=false,options}:{
   field:BobinasField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
 }){
-  const label=`${title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
+  const label=`${field.label??title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
   const common={className:"mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900",
     value:value===undefined||value===null?"":String(value),disabled,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>onChange(e.target.value)};
   return <label className="block text-sm font-medium text-slate-800">{label}
@@ -235,7 +235,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   };
   const setSimple=(field:string,value:string)=>update({...draft,[field]:value});
   return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900" data-foff-bobinas="editor">
-    <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
+    <h3 className="font-semibold">{definition.name??"Formulario"} · {row.formCode} · versión {row.formVersion}</h3>
     <p className="text-sm text-slate-700">Máquina {row.machineCode} · OT {opened.workOrderId} · línea {opened.lineId} · artículo {opened.articleCode} · fecha {opened.operatingDate} · turno {opened.shiftCode}.</p>
     <p className="text-sm text-slate-600">Asignación {row.assignmentId}. Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
     {initializing?<p role="status">Abriendo borrador cifrado…</p>:<>
@@ -249,7 +249,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
         const raw=groupValues[g.code];
         const rows=Array.isArray(raw)?raw.filter(object):[];
         return <div key={g.id} className="space-y-2 border-t pt-3">
-          <h4 className="font-medium">{title(g.code)} · {rows.length} filas</h4>
+          <h4 className="font-medium">{g.label??title(g.code)} · {rows.length} filas</h4>
           {rows.map((line,i)=><div key={i} className="rounded border p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={line[f.key]}

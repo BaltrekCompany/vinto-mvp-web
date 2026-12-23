@@ -63,3 +63,68 @@ P1-13 v6: Tipo y número de bobina y UM no son obligatorios incondicionalmente, 
 - HEAD f0b504e8: 26/27 workflows PASS; FOFF-02 frontend: 63/63 pruebas TypeScript PASS, compilador PASS, ESLint FAIL (seis diagnósticos react-hooks/purity, dos en cada workspace de Bobinas/Rebobinado/Conversión); backend FOFF PASS. Build de este job omitido por el fallo de lint.
 - Se extrae la lectura y verificación criptográfica de apertura de formulario a funciones asíncronas de módulo, invocadas solo en la acción explícita de apertura. Se conservan los dos instantes de reloj actuales, la verificación de preparación/paquete/autoridad, las comparaciones de contexto y el rechazo de firmas vencidas antes de habilitar el editor. No se desactiva ninguna regla ESLint ni se alteran checks, migraciones o versiones.
 - Se elimina el parámetro catch no utilizado de OFFOP-01. Nuevo CI integral requerido antes de OFFOP-FIX-02 y el release único.
+
+
+## OFFOP-FIX-02 — auditoría de paridad, 23/12/2026
+
+**Estado:** candidato en PR #292; CI completo y QA funcional pendientes.
+Revisión del SHA d5544bbb03fe410148b6c72666e5e32f08a9d28b (27/27 checks exitosos antes de este incremento).
+Sin migraciones adicionales ni intervención en VPS.
+
+### Matriz de cobertura
+
+| Sector / máquina | Formularios a contrastar con publicación y concesión |
+|---|---|
+| Bobinas MP1 | P1-01, P1-02, P1-03 (receptor F3), P1-04 (Registro de consumo de fibra), P1-06 |
+| Bobinas MP3 | MP3-01, P1-03, P1-04, P1-06, P1-31; P1-02 únicamente si la versión publicada y política lo permiten |
+| Rebobinado BELOIT, OVER, COPASA | P1-07, P1-10 |
+| Rebobinado PERICHUN | P1-10, P1-30 |
+| Rebobinado TUBETERA | P1-10, P1-29 |
+| Conversión GAMBINI, SINCRO_II, SINCRO_III | P1-11 v5, P1-12 v4, P1-16 v4 |
+| Conversión OMET_I, OMET_II, 8_2, 8_5, 8002, SERV_4, WALLY, PANUELERA | P1-13 v6, P1-16 v4 |
+| Calidad MP1/MP3 (por máquina) | P1-18/22/26/27 y P1-32 v2 (este último requiere OT vigente, no bobina) |
+| Calidad MP1/MP3 (por bobina) | P1-19/20/21/24/25/28 |
+
+No reactivar P1-05: la política lo retira de la oferta operativa actual aunque su
+definición histórica permanezca. El catálogo de producción y la preparación
+offline comparten el motor de elegibilidad; una oferta no equivale a autoridad
+de captura. Mantener los controles de OT/línea iniciada, vigencia, versión,
+usuario/dispositivo, concesiones y validación del receptor.
+
+### Brechas corregidas
+
+- Los tres editores de Operación ahora reciben nombre de formulario y etiquetas de
+  campos/grupos del registro publicado, dentro del contenido de referencia firmado.
+  No cambian las claves, opciones, obligatoriedad, unidades, captura ni persistencia.
+  P1-07 conserva la presentación Cortes para la clave histórica formato_3.
+- P1-19 usa Control de humedad también sin catálogo en memoria.
+- Los normalizadores genéricos rechazan texto obligatorio compuesto solo de
+  espacios, fechas inexistentes y decimales de más de 40 caracteres antes de poner
+  en cola; los opcionales vacíos se omiten. Cero conserva su valor.
+- Los paquetes firmados anteriores a este cambio siguen siendo legibles mediante
+  fallback de presentación; no se reescriben ni se eliminan pendientes. Preparar
+  nuevamente con conexión tras instalar el release para obtener las nuevas etiquetas.
+
+### Verificación
+
+- Node: matriz de 16 definiciones de producción del seed (incluida la histórica P1-05),
+  navegación por máquina, round-trip de normalización con y sin etiquetas, regresiones
+  de valores, y título de Calidad: 20 pruebas. El seed no sustituye las versiones
+  migradas P1-11 v5/P1-13 v6.
+- PG17: se amplía la prueba de corte RPROD03A existente después de 0043 para verificar
+  el catálogo real de las 18 máquinas, primero sin permisos y luego con concesiones
+  explícitas, comparando las ofertas online/offline y sus nombres/versiones;
+  además, los campos y grupos publicados contra las referencias offline
+  (en Conversión, la definición; los paquetes P1-11/P1-13 se ensayan en el corte
+  v4/v5/v6 ya existente). Contrastadas también las políticas Calidad por máquina
+  y por bobina con el mapa de autoridad offline. Resultado sujeto a CI.
+- QA con cliente pendiente: entrada única con clave local, preparar en red, cortar
+  conexión, abrir cada formulario autorizado, guardar/recargar, sincronizar una vez,
+  cambiar OT y turno (incluido cruce de medianoche), verificar exclusión de formularios
+  sin concesión y conservación de pendientes, móvil y escritorio. Probar P1-11
+  v5 con tres posiciones y UM de receta, P1-13 v6 sin bobina y consumos en UN.
+  No se certifica captura/sincronización real de todos los formularios solo por
+  verificar el catálogo o las definiciones; esta matriz guía el QA posterior.
+
+Mantener el despliegue único del incremento completo; no mezclar correcciones
+adicionales de producción ni ejecutar migraciones fuera del preflight autorizado.

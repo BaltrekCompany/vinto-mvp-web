@@ -7,6 +7,7 @@ This bundle is NOT a CAPTURE authority and must not enable an offline editor.
 import hashlib
 
 from app.capture_service import load_fields, load_groups, published_form_version
+from app.foff_presentation import published_presentation
 from app.foff_conversion_preparation import CONVERSION_CODES
 from app.p111_recipe_policy import recipe_codes
 from app.production_pallets import _nominal, form_for_machine
@@ -20,10 +21,13 @@ class ConversionReferencesUnavailable(ValueError):
 def _fields(connection, form_version_id):
     fields = load_fields(connection, form_version_id, allow_groups=True)
     groups = load_groups(connection, form_version_id)
+    name, field_labels, group_labels = published_presentation(connection, form_version_id)
     return {
+        "name": name,
         "fields": [
             {
                 "key": f.key,
+                "label": field_labels[f.id],
                 "value_type": f.value_type,
                 "source": f.source,
                 "required": bool(f.required),
@@ -38,6 +42,7 @@ def _fields(connection, form_version_id):
             {
                 "id": str(g.id),
                 "code": g.code,
+                "label": group_labels[g.id],
                 "display_order": g.display_order,
                 "repeatable": bool(g.repeatable),
                 "min_rows": g.min_rows,
