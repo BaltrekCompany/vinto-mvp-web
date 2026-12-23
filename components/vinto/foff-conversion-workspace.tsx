@@ -148,7 +148,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
       // Historical envelopes remain cryptographically verifiable after expiry.
       // The backend will accept an expired submission as a durable 202 review,
       // never as an operational capture. Client clock is not shift authority.
-      const normalized=p111Special?normalizeP111Offline(definition,valuesRef.current,opened.articleCode,recipe,row.formVersion,signedUnits):p113V5?normalizeP113V5Offline(definition,valuesRef.current,recipe,signedUnits,palletAvailable):normalizeConversionValues(definition,valuesRef.current,recipe);
+      const normalized=p111Special?normalizeP111Offline(definition,valuesRef.current,opened.articleCode,recipe,row.formVersion,signedUnits):p113V5?normalizeP113V5Offline(definition,valuesRef.current,recipe,signedUnits,palletAvailable,row.formVersion):normalizeConversionValues(definition,valuesRef.current,recipe);
       await save(valuesRef.current);
       await enqueueConversionCapture({
         identity,key,captureId,preparation,captureAuthority:capture,
@@ -450,7 +450,7 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {visiblePreparations.map(row=>{
               const detail=preparationDetails[row.id];
-              const name=({"VINTO-P1-11":"Consumo de bobinas","VINTO-P1-12":"Producción diaria de papel higiénico","VINTO-P1-13":"Producción de servilletas","VINTO-P1-16":"Registro de control de merma"} as Record<string,string>)[row.formCode]??"Formulario de Conversión";
+              const name=({"VINTO-P1-11":"Consumo de bobinas","VINTO-P1-12":"Producción diaria de papel higiénico","VINTO-P1-13":"Producción diaria de servilletas y especiales","VINTO-P1-16":"Registro de control de merma"} as Record<string,string>)[row.formCode]??"Formulario de Conversión";
               return <button key={row.id} type="button" disabled={busy} onClick={()=>void open(row)}
                 className="group flex min-h-[210px] min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-left text-slate-950 shadow-sm transition-colors hover:border-[#146b4f] hover:bg-emerald-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146b4f] disabled:cursor-not-allowed disabled:opacity-60">
                 <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">Preparado para offline</span>

@@ -10,11 +10,11 @@ import { candidateApi } from "@/lib/vinto/candidate-form-api";
 import type { CandidateAttempt, CandidateCapture, CandidateDraft } from "@/lib/vinto/candidate-form";
 import type { CaptureContext } from "@/lib/vinto/orders";
 import { getPalletPreview, previewTotalKg, type PalletPreview } from "@/lib/vinto/pallet-preview";
-import { P113_V4, P113_V5, calculatedConsumption, checkP113Recipe, checkP113Unit } from "@/lib/vinto/p1-13-v3";
+import { P113_V4, P113_V5, P113_V6, calculatedConsumption, checkP113Recipe, checkP113Unit, checkP113V6Unit } from "@/lib/vinto/p1-13-v3";
 
 import { balanceKey, materialSelection, consumptionDisplay } from "@/lib/vinto/conversion-material-units";
 import { useConversionMaterials } from "@/lib/vinto/use-conversion-materials";
-const api = candidateApi(P113_V5);
+const api = candidateApi(P113_V6);
 type Props = {
     context: CaptureContext; online: boolean;
     attempt: CandidateAttempt | null; setAttempt: (value: CandidateAttempt | null) => void;
@@ -34,7 +34,7 @@ const COIL_FIELDS = [
 export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, onSubmitted,
     onAssignmentChanged, onSessionLost, user }: Props) {
     const {version,materials,units,loading:materialLoading,error:materialError,missing,refresh}=useConversionMaterials(context,"VINTO-P1-13",online);
-    const model=version>=5?P113_V5:P113_V4;
+    const model=version>=6?P113_V6:version>=5?P113_V5:P113_V4;
     const [draft, setDraft] = useState<CandidateDraft>(() => attempt ? { ...attempt.draft } : model.emptyDraft());
     const [palletSource, setPalletSource] = useState<StoredPreview | null>(null);
     const [notice, setNotice] = useState<string | null>(attempt ? SUBMIT_MESSAGES.uncertain : null);
@@ -70,7 +70,7 @@ export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, 
         if (!current) {
             if (quantityProvided && (!preview?.weight_available || !nominal))
                 return void setNotice("No se puede generar pallet: falta peso nominal autorizado del artículo de la OT.");
-            const issue = version>=5?checkP113Unit(draft,units):checkP113Recipe(draft, context.productCode);
+            const issue = version>=6?checkP113V6Unit(draft,units):version>=5?checkP113Unit(draft,units):checkP113Recipe(draft, context.productCode);
             if (issue) return void setNotice(issue);
             const made = model.createAttempt(draft, context.assignmentId, getDeviceKey());
             if (!made.ok) return void setNotice(made.errors.join(" "));
@@ -117,14 +117,14 @@ export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, 
 
         <section className="border-b px-5 py-6" data-p113-v3="consumo-bobina">
             <h2 className="text-lg font-black">1. Consumo de bobina</h2>
-            <p className="mt-1 text-sm text-slate-600">Tipo y N.º bobina son obligatorios. En v5, selecciona el material antes de ingresar saldos; si cambias material o UM se limpian los saldos. La unidad proviene del maestro. Los saldos vacíos se consideran 0 para calcular el consumo en tiempo real.</p>
+            <p className="mt-1 text-sm text-slate-600">{version>=6?"Tipo y N.º bobina son opcionales. Si registras consumo, selecciona un material y su UM.":"Tipo y N.º bobina son obligatorios."} Selecciona el material antes de ingresar saldos; si cambias material o UM se limpian los saldos. La unidad proviene del maestro. Los saldos vacíos se consideran 0 para calcular el consumo en tiempo real.</p>
             {version>=5&&(materialLoading||materialError||missing.length>0)&&<p role="status" className="mt-3 text-sm text-amber-800">{materialLoading?"Consultando unidades del maestro…":materialError?"No se pudo consultar el maestro.":("Materiales sin UM disponible: "+missing.join(", "))} {materialError&&<button type="button" onClick={refresh} className="underline">Reintentar</button>}</p>}
             {materials.length === 0 && <p role="alert" className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-                El artículo {context.productCode} no tiene receta. Se bloquea el envío; no se utilizará una lista genérica.
+                El artículo {context.productCode} no tiene materiales disponibles. {version>=6?"Puedes registrar producción sin consumo.":"Se bloquea el envío; no se utilizará una lista genérica."}
             </p>}
             <div className="mt-4 overflow-x-auto">
                 <div className="grid min-w-[1060px] grid-cols-[minmax(260px,2.8fr)_140px_125px_125px_125px_145px] items-end gap-3">
-                    <label className="text-xs font-semibold">Tipo de bobina *
+                    <label className="text-xs font-semibold">Tipo de bobina {version<6?" *":" (opcional)"}
                         <span className="ml-1 font-normal text-slate-500">(artículo {context.productCode})</span>
                         <select className={inputClass} data-field="tipo_bobina" disabled={locked || materials.length === 0}
                             value={draft.tipo_bobina ?? ""} onChange={e => set("tipo_bobina")(e.target.value)}>
@@ -132,7 +132,7 @@ export function P113V3CaptureForm({ context, online, attempt, setAttempt, back, 
                             {materials.map(item => <option key={item.code} value={item.code}>{item.code} · {item.name}{version>=5&&item.unit?" · "+item.unit:""}</option>)}
                         </select>
                     </label>
-                    {COIL_FIELDS.map(field => {const key=field.inputMode==="text"?field.key:balanceKey(field.key.replace("_kg",""),version);return <label key={field.key} className="text-xs font-semibold">{field.label}{field.required ? " *" : ""}
+                    {COIL_FIELDS.map(field => {const key=field.inputMode==="text"?field.key:balanceKey(field.key.replace("_kg",""),version);return <label key={field.key} className="text-xs font-semibold">{field.label}{field.required && version<6 ? " *" : ""}
                         <span className="relative block">
                             <input className={inputClass} data-field={key} type="text" inputMode={field.inputMode}
                                 disabled={locked||(version>=5&&field.inputMode==="decimal"&&!unit)} value={draft[key] ?? ""} onChange={e => set(key)(e.target.value)}/>

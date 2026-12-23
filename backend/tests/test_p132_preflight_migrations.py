@@ -40,7 +40,7 @@ class P132ProductionLikeMigrationTests(unittest.IsolatedAsyncioTestCase):
     def test_existing_published_v1_migrates_to_v2_and_covers_all_recipes(self):
         c = self.connection
         migrations = read_migrations()
-        self.assertEqual(len(migrations), 42)
+        self.assertEqual(len(migrations), 43)
         with contextlib.redirect_stdout(io.StringIO()):
             apply(c, migrations[:37])
         reference.apply(c, load_bundle())

@@ -97,7 +97,7 @@ test("P113 v4: consumo automático con saldos parciales sin alterar los datos gu
 });
 test("P113 v4: asteriscos solo en dos campos, sin consumo ni peso falso",()=>{
     const source=readFileSync(new URL("../components/vinto/p1-13-v3-capture.tsx",import.meta.url),"utf8");
-    assert.ok(source.includes('field.required ? " *" : ""'));
+    assert.ok(source.includes('field.required && version<6 ? " *" : ""'));
     assert.ok(source.includes('quantityProvided ? (previewTotalKg'));
     assert.ok(source.includes('{calculatedConsumption(draft)}'));
     assert.ok(!source.includes('consumptionAvailable'));

@@ -136,8 +136,8 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
         old=self.body(napkins,P113,"OMET_II",device,old_prep,old_values)
         self.assertEqual((await self.submit(old)).status,201)
         with contextlib.redirect_stdout(io.StringIO()):
-            apply(self.c,self.migrations)
-            apply(self.c,self.migrations)
+            apply(self.c,self.migrations[:41])
+            apply(self.c,self.migrations[:41])
         self.assertEqual([x for x in self.versions() if x[1]<5],old_versions)
         self.assertEqual([x[:2] for x in self.versions() if x[1]==5],[(P111,5),(P113,5)])
         # Already registered v4 retries still reconcile (no extra pallet).
@@ -299,3 +299,36 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(empty.json()["shifts"],[])
         self.assertEqual((await query("COPASA")).status,422)
         self.assertEqual(counts(),before)
+
+        # OFFOP-FIX-03: preserve all v5 versions and activate v6 only after
+        # the original release assertions above have passed.
+        v5_versions=self.versions()
+        with contextlib.redirect_stdout(io.StringIO()):
+            apply(self.c,self.migrations)
+            apply(self.c,self.migrations)
+        self.assertEqual([v for v in self.versions() if v[1]<6],v5_versions)
+        self.assertEqual([v[:2] for v in self.versions() if v[1]==6],[(P113,6)])
+        old_pending=self.body(napkins,P113,"OMET_II",v5["device_key"],fresh,values)
+        review=await self.submit(old_pending)
+        self.assertEqual(review.status,202,review.text)
+        self.assertEqual(review.json()["reason"],"form_version_changed")
+        new_device=str(uuid4())
+        v6_prep=await self.prepared(napkins,P113,new_device)
+        self.assertEqual(v6_prep["referencePackage"]["form_version"],6)
+        production=self.body(napkins,P113,"OMET_II",new_device,v6_prep,{"cantidad_jabas":2})
+        accepted=await self.submit(production)
+        self.assertEqual(accepted.status,201,accepted.text)
+        self.assertEqual((await self.submit(production)).status,200)
+        online={"capture_id":str(uuid4()),"form_code":P113,"assignment_id":napkins,
+                "device_key":str(uuid4()),"values":{"cantidad_jabas":1}}
+        registered=await self.online(online)
+        self.assertEqual(registered.status,201,registered.text)
+        self.assertEqual(registered.json()["capture"]["form"]["version_number"],6)
+        invalid={**online,"capture_id":str(uuid4()),"values":{"ingreso_um":"2"}}
+        self.assertEqual((await self.online(invalid)).status,422)
+        report=await query("OMET_II")
+        self.assertEqual(report.status,200,report.text)
+        p=report.json()["shifts"][0]["products"][0]
+        self.assertEqual((p["production"]["pallets"],p["production"]["jabas"]),(4,8))
+        self.assertEqual({m["code"]:Decimal(m["quantity"]) for m in p["materials"]},expected)
+        self.assertEqual(p["pending_materials"],[])

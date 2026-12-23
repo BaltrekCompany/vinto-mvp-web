@@ -63,8 +63,10 @@ def conversion_reference_bundle(connection, *, machine_id, machine_code,
     references = {"recipe_material_codes": [], "pallet": None}
     if form_code in {"VINTO-P1-11", "VINTO-P1-13"} and form_version >= 3:
         materials = recipe_codes().get(article_code)
-        if not materials:
+        optional_consumption = form_code == "VINTO-P1-13" and form_version >= 6
+        if not materials and not optional_consumption:
             raise ConversionReferencesUnavailable("recipe_unavailable")
+        materials = materials or frozenset()
         references["recipe_material_codes"] = sorted(materials)
         # Signed presentation labels from the authoritative article catalog.
         # Numeric/material codes remain unchanged for server-side recipe validation.
@@ -85,11 +87,11 @@ def conversion_reference_bundle(connection, *, machine_id, machine_code,
         # Legacy v3/v4 snapshots keep their exact KG contract and shape.
         if form_version >= 5:
             from app.conversion_material_units import material_units
-            verified = material_units(connection, article_code)
+            verified = material_units(connection, article_code) if materials else {"items": [], "missing_codes": []}
             references["recipe_material_units"] = {item["code"]: item["unit"] for item in verified["items"]}
             references["recipe_material_labels"] = {item["code"]: item["name"] for item in verified["items"]}
             references["recipe_material_missing_codes"] = verified["missing_codes"]
-            if not verified["items"]:
+            if not verified["items"] and not optional_consumption:
                 raise ConversionReferencesUnavailable("recipe_material_units_unavailable")
     if form_code in {"VINTO-P1-12", "VINTO-P1-13"}:
         if form_for_machine(machine_code) != form_code:

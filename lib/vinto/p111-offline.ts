@@ -1,5 +1,6 @@
 import {emptyP111V3Draft,normalizeP111V3Draft,type P111V3Draft} from "./p1-11-v3.ts";
 import {normalizeConversionValues,type ConversionDefinition} from "./foff-conversion-form-schema.ts";
+import {checkP113V6Unit} from "./p1-13-v3.ts";
 import {hasMatchingUnit, type UnitMap} from "./conversion-material-units.ts";
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
 export function p111OfflineDraft(raw:Record<string,unknown>,version=4):P111V3Draft{
@@ -25,8 +26,9 @@ export function normalizeP111Offline(definition:ConversionDefinition,raw:Record<
 
 
 // P113 v5 uses the same signed material/UM policy and retains optional pallet.
-export function normalizeP113V5Offline(definition:ConversionDefinition,raw:Record<string,unknown>,recipe:readonly string[],units:UnitMap,palletAvailable=true){
- if(!hasMatchingUnit(raw as Record<string,string>,"tipo_bobina",units))throw Error("Selecciona un material con UM válida de la preparación.");
+export function normalizeP113V5Offline(definition:ConversionDefinition,raw:Record<string,unknown>,recipe:readonly string[],units:UnitMap,palletAvailable=true,version=5){
+ if(version>=6){const issue=checkP113V6Unit(raw,units);if(issue)throw Error(issue);}
+ else if(!hasMatchingUnit(raw as Record<string,string>,"tipo_bobina",units))throw Error("Selecciona un material con UM válida de la preparación.");
  const values={...raw};
  for(const key of ["saldo_inicial_um","ingreso_um","saldo_final_um"]){
   const value=values[key];

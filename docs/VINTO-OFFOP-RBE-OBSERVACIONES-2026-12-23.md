@@ -34,3 +34,6 @@ CI completo sobre SHA exacto, revisar migraciones y compatibilidad de artefacto 
 
 ### Avance RBE-FIX-01
 La consulta de PV histórico se separa del conjunto de madres elegibles. Incluye PV de OT publicadas, en ejecución y cerradas, con permiso por máquina, incluso si no hay ninguna madre elegible. Excluye QA retirado y última clasificación QA; incluye archivados históricos solo para selección, sin cambiar la elegibilidad ni reservas actuales. El cliente debe comprobar el PV concreto que motivó la incidencia: si permanece con cero elegibles, se necesita revisar clasificación positiva vigente, liberación y reservas con datos reales de solo lectura. No se altera la clasificación automáticamente.
+
+### Avance OFFOP-FIX-03
+P1-13 v6: Tipo y número de bobina y UM no son obligatorios incondicionalmente, los saldos requieren material con UM auténtica. Se conserva v5. Una captura no puede estar totalmente vacía, y una captura exclusiva de producción no genera un consumo ficticio en el reporte. Solicitudes firmadas v4/v5 que crucen el corte a v6 deben conservarse en revisión form_version_changed. Migración 0043 y prueba de corte requieren CI PG17; no ejecutar en producción aún.
