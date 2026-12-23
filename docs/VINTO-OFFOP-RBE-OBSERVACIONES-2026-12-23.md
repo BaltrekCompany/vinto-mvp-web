@@ -31,3 +31,6 @@ Rama de trabajo basada en a0825bba9c80e857e30149e4cef1c973c245138d. Un solo rele
 
 ## Corte
 CI completo sobre SHA exacto, revisar migraciones y compatibilidad de artefacto principal y recuperación, respaldo/restauración ensayo, sin VPS hasta fases autorizadas, un solo despliegue y QA cliente online/offline. No modificar histórico ni vaciar colas.
+
+### Avance RBE-FIX-01
+La consulta de PV histórico se separa del conjunto de madres elegibles. Incluye PV de OT publicadas, en ejecución y cerradas, con permiso por máquina, incluso si no hay ninguna madre elegible. Excluye QA retirado y última clasificación QA; incluye archivados históricos solo para selección, sin cambiar la elegibilidad ni reservas actuales. El cliente debe comprobar el PV concreto que motivó la incidencia: si permanece con cero elegibles, se necesita revisar clasificación positiva vigente, liberación y reservas con datos reales de solo lectura. No se altera la clasificación automáticamente.

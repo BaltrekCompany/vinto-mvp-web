@@ -239,7 +239,7 @@ def list_pvs(response: Response, user: AuthenticatedUser = Depends(require_permi
     response.headers["Cache-Control"] = "private, no-store"
     repository.require_sector_permission(connection, user, REWINDING_EXPORT_CREATE, lock=False)
     mothers = repository.visible_mother_rows(connection, user)
-    counts = {}
+    counts = dict.fromkeys(repository.visible_historical_pvs(connection, user), 0)
     for mother in mothers:
         pv = mother["pv_reference"]
         counts[pv] = counts.get(pv, 0) + 1
