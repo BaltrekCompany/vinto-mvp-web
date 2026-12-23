@@ -42,3 +42,7 @@ P1-13 v6: Tipo y número de bobina y UM no son obligatorios incondicionalmente, 
 - P1-04: el usuario confirma que el nombre correcto en ambos modos es **Registro de consumo de fibra**; se conserva el título ya incorporado al PR.
 - TUB-02 y RBE-04 fallaron en `test_existing_migrations_are_intact_and_only_the_known_ones_exist`: la lista fija terminaba en 0041. Se agregan exclusivamente los SHA-256 lógicos de 0042 y 0043, verificados sobre los archivos del HEAD, conservando las 41 entradas previas y ambas aserciones del control de integridad. No se modifica ningún SQL.
 - Nuevo CI integral requerido; no implica PASS de las suites restantes ni habilita el despliegue.
+
+### Segundo ajuste de CI — frontend diferencial (23/12/2026)
+- HEAD 3b4a7a58: 38 checks PASS, uno falló (frontend diferencial E1). Cuatro aserciones anteriores al incremento: contrato vigente P1-13 v5, dos conteos de 41 migraciones, y texto del selector de PV restringido a crías elegibles.
+- Se conservan las aserciones históricas v2-v5 y se comprueba v6 con bobina opcional y UM condicional; se verifica explícitamente la existencia de 0042/0043 en ambos inventarios; se actualiza únicamente el mensaje esperado de PV históricos autorizados, manteniendo pruebas de ausencia de datos demo y permisos. No se toca código de ejecución, SQL ni lista histórica de fallos tolerados. Nuevo CI integral pendiente.
