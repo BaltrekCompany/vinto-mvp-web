@@ -128,3 +128,9 @@ usuario/dispositivo, concesiones y validación del receptor.
 
 Mantener el despliegue único del incremento completo; no mezclar correcciones
 adicionales de producción ni ejecutar migraciones fuera del preflight autorizado.
+
+### OFFOP-FIX-02 — corrección CI
+
+- SHA b8b7b883ab6812e195a7227dda30b6eb9ab2bd7b: 26/27 workflows PASS; único fallo FOFF-02 consolidated build and security tests (run 51436194379, job 158941491935), dos pruebas en test_foff03_references.py.
+- La conexión de prueba devolvía solo fetchone para las nuevas consultas de etiquetas; el campo simulado no tenía ID. Se completa el doble de PostgreSQL con las consultas y filas reales del contrato de presentación, sin cambiar el código productivo ni relajar la validación de firmas, recetas, pesos o versiones.
+- Se verifican nombres y etiquetas exactas, digest canónico determinista y que cambiar exclusivamente una etiqueta cambie el digest. CI integral del nuevo SHA pendiente. Sin migraciones ni despliegue.
