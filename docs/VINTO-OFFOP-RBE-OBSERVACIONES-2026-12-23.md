@@ -58,3 +58,8 @@ P1-13 v6: Tipo y número de bobina y UM no son obligatorios incondicionalmente, 
 - HEAD 84355eba: 14 jobs frontend fallaron en TypeScript con TS2339 (WorkOrderLine no tiene article_code), y la suite FOFF falló en la prueba de asignación vigente por el mismo valor undefined. Los jobs backend completados consultados pasaron.
 - Se toma el código del artículo de la estructura central tipada line.article.code. Se conserva la prueba que exige 10350 y la comparación exacta del contexto; no se cambia el contrato de la OT ni se debilitan aserciones.
 - Pruebas locales sobre archivos del HEAD con la corrección: tests/foff-operation-plan.test.ts, 4/4 PASS. Nuevo CI integral requerido (TypeScript, lint, build, PG17). No fusionar/desplegar por este resultado parcial.
+
+### OFFOP-01 — segunda corrección CI (23/12/2026)
+- HEAD f0b504e8: 26/27 workflows PASS; FOFF-02 frontend: 63/63 pruebas TypeScript PASS, compilador PASS, ESLint FAIL (seis diagnósticos react-hooks/purity, dos en cada workspace de Bobinas/Rebobinado/Conversión); backend FOFF PASS. Build de este job omitido por el fallo de lint.
+- Se extrae la lectura y verificación criptográfica de apertura de formulario a funciones asíncronas de módulo, invocadas solo en la acción explícita de apertura. Se conservan los dos instantes de reloj actuales, la verificación de preparación/paquete/autoridad, las comparaciones de contexto y el rechazo de firmas vencidas antes de habilitar el editor. No se desactiva ninguna regla ESLint ni se alteran checks, migraciones o versiones.
+- Se elimina el parámetro catch no utilizado de OFFOP-01. Nuevo CI integral requerido antes de OFFOP-FIX-02 y el release único.

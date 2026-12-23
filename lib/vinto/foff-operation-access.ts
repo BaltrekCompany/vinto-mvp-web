@@ -136,7 +136,7 @@ export async function openOperationAccess(input:{identity:OfflineVaultIdentity;p
     if(session.status!=="authenticated"||session.user.id.toLowerCase()!==identity.ownerId||
       !session.user.permissions.includes("production.capture"))throw new Error("Inicia sesión con el usuario de Operación autorizado.");
     try{targets=await discover(signal,issues);progress("Preparando aplicación para recarga sin conexión…");await prepareQualityOfflineShell();signal.throwIfAborted();}
-    catch(e){signal.throwIfAborted();targets=[];issues.push("No se pudo verificar la preparación online o guardar la aplicación para recarga sin conexión.");}
+    catch{signal.throwIfAborted();targets=[];issues.push("No se pudo verificar la preparación online o guardar la aplicación para recarga sin conexión.");}
   }
   const sectors:OperationAccessResult["sectors"]={};
   for(const sector of OPERATION_SECTORS){

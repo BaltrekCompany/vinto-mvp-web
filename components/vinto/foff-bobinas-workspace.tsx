@@ -291,38 +291,44 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   </section>;
 }
 
+// I/O and wall-clock checks belong to the explicit open action, not to React render.
+async function readVerifiedOpenForm(access:OperationSectorAccess,row:ProductionPreparationRecord):Promise<OpenForm>{
+  const {profile:selected,key,identity}=access;
+  const data=await readProductionPreparation(identity,key,row);
+  const refs=data.referenceData;
+  const refPackage=refs.referencePackage,prep=refs.preparationEnvelope,authority=refs.captureAuthority;
+  if(!object(refPackage)||!object(prep)||!object(authority))throw new Error("Paquete firmado incompleto.");
+  const validated=await verifyBobinasPreparation(prep,selected.preparationPin,{
+    ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+    assignmentId:row.assignmentId,machineCode:row.machineCode,
+    formCode:row.formCode,formVersion:row.formVersion,
+  },Date.now());
+  await verifyBobinasReferencePackage(refPackage,validated);
+  const capture=await verifyBobinasCaptureAuthority(authority,selected.capturePin,{
+    ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+    assignmentId:row.assignmentId,machineCode:row.machineCode,
+    formCode:row.formCode,formVersion:row.formVersion,scopeSnapshotId:row.scopeSnapshotId,
+  },validated,Date.now());
+  if(validated.context.context_digest!==row.contextDigest||
+     validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
+  const definition=parseBobinasDefinition(data.formDefinition);
+  return {row,key,identity,workOrderId:data.workOrderId,lineId:data.lineId,
+    articleCode:data.articleCode,operatingDate:data.operatingDate,shiftCode:data.shiftCode,
+    preparation:validated,capture,definition,
+    references:refPackage,envelope:prep,authority};
+}
+
 export function BobinasOfflineWorkspace({online,access}:Props){
-  const {profile:selected,key,identity,preparations,preparationLabels,preparationDetails,activeDetails}=access;
+  const {preparations,preparationLabels,preparationDetails,activeDetails}=access;
   const [opened,setOpened]=useState<OpenForm|null>(null);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   const [machineCode,setMachineCode]=useState("");
   const open=async(row:ProductionPreparationRecord)=>{
-    if(!identity||!key||!selected)return;
+    if(!access.identity||!access.key||!access.profile)return;
     setBusy(true);setMessage("");
     try{
-      const data=await readProductionPreparation(identity,key,row);
-      const refs=data.referenceData;
-      const refPackage=refs.referencePackage,prep=refs.preparationEnvelope,authority=refs.captureAuthority;
-      if(!object(refPackage)||!object(prep)||!object(authority))throw new Error("Paquete firmado incompleto.");
-      const validated=await verifyBobinasPreparation(prep,selected.preparationPin,{
-        ownerId:identity.ownerId,deviceKey:identity.deviceKey,
-        assignmentId:row.assignmentId,machineCode:row.machineCode,
-        formCode:row.formCode,formVersion:row.formVersion,
-      },Date.now());
-      await verifyBobinasReferencePackage(refPackage,validated);
-      const capture=await verifyBobinasCaptureAuthority(authority,selected.capturePin,{
-        ownerId:identity.ownerId,deviceKey:identity.deviceKey,
-        assignmentId:row.assignmentId,machineCode:row.machineCode,
-        formCode:row.formCode,formVersion:row.formVersion,scopeSnapshotId:row.scopeSnapshotId,
-      },validated,Date.now());
-      if(validated.context.context_digest!==row.contextDigest||
-         validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
-      const definition=parseBobinasDefinition(data.formDefinition);
-      setOpened({row,key,identity,workOrderId:data.workOrderId,lineId:data.lineId,
-        articleCode:data.articleCode,operatingDate:data.operatingDate,shiftCode:data.shiftCode,
-        preparation:validated,capture,definition,
-        references:refPackage,envelope:prep,authority});
+      setOpened(await readVerifiedOpenForm(access,row));
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
   };
