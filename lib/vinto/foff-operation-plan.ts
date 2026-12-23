@@ -45,7 +45,7 @@ export function planMachine(offers:readonly OperationOffer[],selection:Operation
   const a=eligible[0].assignment;
   const supported=offers.filter(o=>o.machineCode===machine&&supportsOperationOffer(o));
   return {targets:supported.map(o=>({...o,assignmentId:a.id,workOrderId:a.work_order.id,lineId:a.line.id,
-    articleCode:a.line.article_code,operatingDate:a.operating_date,shiftCode:a.shift.code})),
+    articleCode:a.line.article.code,operatingDate:a.operating_date,shiftCode:a.shift.code})),
     ...(supported.length!==offers.length?{issue:"Hay formularios publicados todavía no soportados sin conexión."}:{})};
 }
 export function operationTargetKey(value:{sectorCode:string;machineCode:string;assignmentId:string;formCode:string;formVersion:number}):string{
