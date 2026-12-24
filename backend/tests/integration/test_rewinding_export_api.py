@@ -193,12 +193,15 @@ class RewindingExportApiTests(unittest.IsolatedAsyncioTestCase):
         await self.decide(other_children[1])
         draft = await self.draft()
         self.assertEqual(self.counts(draft), ("draft", 0, 0, 0, 0))
-        self.assertEqual((await self.checked("GET", ROOT + "/pvs", 200, "operator")).json(), {"items": []})
+        pvs = (await self.checked("GET", ROOT + "/pvs", 200, "operator")).json()["items"]
+        self.assertIn({"pv_reference": self.pv, "eligible_mothers": 0}, pvs)
         await self.package(draft, mother, children[1], status=409)
         await self.classify("qa")
         await self.package(draft, mother, children[1], status=409)
         await self.classify(alias="super", status=403)
         await self.classify()
+        pvs = (await self.checked("GET", ROOT + "/pvs", 200, "operator")).json()["items"]
+        self.assertIn({"pv_reference": self.pv, "eligible_mothers": 2}, pvs)
         await self.draft("super", status=403)
         ungranted = await self.draft("ungranted")
         await self.package(ungranted, mother, children[1], alias="ungranted", status=403)

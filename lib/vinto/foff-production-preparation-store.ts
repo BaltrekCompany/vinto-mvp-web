@@ -9,7 +9,7 @@ const STORE = "preparations";
 const OWNER = "ownerDevice";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MACHINE = /^[A-Za-z0-9_.-]{1,48}$/;
-const FORM = /^VINTO-P1-[0-9]{2}$/;
+const FORM = /^(VINTO-P1-[0-9]{2}|VINTO-MP3-01)$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 const SECTORS = new Set(["CONVERSION", "REBOBINADO", "BOBINAS"]);
 type Sealed = Readonly<{format: "aes-gcm-v1"; iv: string; ciphertext: string}>;
@@ -35,6 +35,7 @@ function checkIdentity(identity: OfflineVaultIdentity) {
 export function validateProductionPreparationContext(context: ProductionPreparationContext): void {
   if (![context.id,context.assignmentId,context.scopeSnapshotId].every(v => typeof v === "string" && UUID.test(v)) ||
     !SECTORS.has(context.sectorCode) || !MACHINE.test(context.machineCode) || !FORM.test(context.formCode) ||
+    (context.formCode === "VINTO-MP3-01" && (context.sectorCode !== "BOBINAS" || context.machineCode !== "MP3")) ||
     !Number.isSafeInteger(context.formVersion) || context.formVersion < 1 ||
     !SHA256.test(context.contextDigest) ||
     !Number.isFinite(Date.parse(context.capturedContextAt))) fail("context");

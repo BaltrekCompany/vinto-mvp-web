@@ -51,7 +51,7 @@ before(async () => {
     'export { P124, P124_FIELDS, P1_24_CODE } from "@/lib/vinto/p1-24";', 'export { P125, P125_FIELDS } from "@/lib/vinto/p1-25";',
     'export { labelFor } from "@/lib/vinto/candidate-form";',
     'export { P112, P112_FIELDS, P112_LABELS, P1_12_CODE } from "@/lib/vinto/p1-12";', 'export { P113, P113_FIELDS, P1_13_CODE } from "@/lib/vinto/p1-13";', 'export { P116, P116_FIELDS, P1_16_CODE } from "@/lib/vinto/p1-16";',
-    'export { P113_V3, P113_V4, P113_V5 } from "@/lib/vinto/p1-13-v3";',
+    'export { P113_V3, P113_V4, P113_V5, P113_V6, checkP113V6Unit } from "@/lib/vinto/p1-13-v3";',
     'export { P111_HOUR_FIELDS, P1_11_CODE, emptyP111Draft, normalizeP111Draft, parseP111Capture } from "@/lib/vinto/p1-11";',
   ].join("\n"));
   ui = await bundle(rel, "ui");
@@ -187,7 +187,7 @@ const convScreen = (screen, machine) => server.renderToStaticMarkup(React.create
 // MF-12B: P1-16 pasó a la versión 3 (una pesada por captura); sus horas se prueban en mf12b-fibra-merma.test.mjs
 const forms = () => [["p113", ui.P113, "OMET_I", 20, 2]]; // P1-12 v4 ya tiene un circuito independiente de pallet; estos son los contratos históricos de horas generales.
 
-test("P1-13: v2 conserva las horas; v3/v4 separan bobina y pallet y v5 registra UM", () => {
+test("P1-13: conserva v2-v5 y v6 permite producción sin bobina con UM condicional", () => {
   const old = ui.P113;
   assert.equal(old.fields.length, 20, "v2 histórica conserva sus veinte campos");
   assert.ok(old.fields.some(f => f.key === "hora_inicio" && f.required));
@@ -197,11 +197,18 @@ test("P1-13: v2 conserva las horas; v3/v4 separan bobina y pallet y v5 registra 
     assert.deepEqual(historical.fields.map(f => f.key), historicalKeys, "v3/v4 conservan sus nueve campos originales");
   }
   const current = ui.CONVERSION_CANDIDATES.p113;
-  assert.equal(current.form, ui.P113_V5, "el candidato vigente usa el contrato v5");
-  assert.deepEqual(current.form.fields.map(f => f.key),
-    historicalKeys.map(key => key.replace(/_kg$/, "_um")).concat("unidad_medida"), "v5 conserva los otros campos y añade la UM");
-  assert.ok(current.form.fields.find(f => f.key === "unidad_medida")?.required, "v5 exige UM");
-  assert.deepEqual(current.form.fields.filter(f => f.required).map(f => f.key), ["tipo_bobina", "numero_bobina", "unidad_medida"]);
+  const unitKeys = historicalKeys.map(key => key.replace(/_kg$/, "_um")).concat("unidad_medida");
+  assert.deepEqual(ui.P113_V5.fields.map(f => f.key), unitKeys, "v5 conserva los otros campos y añade la UM");
+  assert.ok(ui.P113_V5.fields.find(f => f.key === "unidad_medida")?.required, "v5 histórica exige UM");
+  assert.deepEqual(ui.P113_V5.fields.filter(f => f.required).map(f => f.key), ["tipo_bobina", "numero_bobina", "unidad_medida"]);
+  assert.equal(current.form, ui.P113_V6, "el candidato vigente usa el contrato v6");
+  assert.deepEqual(current.form.fields.map(f => f.key), unitKeys, "v6 no cambia las claves de captura v5");
+  assert.deepEqual(current.form.fields.filter(f => f.required).map(f => f.key), [], "v6 no exige bobina ni UM cuando se registra solo producción");
+  const units = { MAT: "UN" };
+  assert.equal(ui.checkP113V6Unit({ cantidad_jabas: "2" }, units), null, "producción sin bobina");
+  assert.equal(ui.checkP113V6Unit({ tipo_bobina: "MAT", unidad_medida: "UN", ingreso_um: "1" }, units), null, "consumo con UM válida, sin número de bobina");
+  assert.ok(ui.checkP113V6Unit({ ingreso_um: "1" }, units), "consumo sin material no permitido");
+  assert.ok(ui.checkP113V6Unit({ tipo_bobina: "MAT", unidad_medida: "KG", ingreso_um: "1" }, units), "UM incorrecta no permitida");
   assert.ok(current.form.legacy.some(f => f.key === "saldo_inicial_kg"), "los saldos históricos en KG permanecen legibles");
   assert.ok(current.form.fields.some(f => f.key === "cantidad_jabas"));
   assert.deepEqual(current.sections.map(s => s.title), ["Consumo de bobina", "Producción por pallet"]);
