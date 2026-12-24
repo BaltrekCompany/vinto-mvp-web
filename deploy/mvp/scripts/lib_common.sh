@@ -302,8 +302,8 @@ mvp_stat() {
 # release ANTERIOR), así que un release nuevo con migraciones sin aplicar pasaba la guarda y se
 # activaba sobre un esquema insuficiente. Un release cuyo código conoce MENOS migraciones que las
 # aplicadas en la base (p. ej. activar un release viejo con 'activate') también falla aquí
-# (migrate.py: "migraciones ausentes de este checkout"): volver atrás se hace con
-# 'rollback.sh version <sha>', que no consulta el esquema.
+# (migrate.py: "migraciones ausentes de este checkout"). RPROD-T02:
+# 'rollback.sh version <sha>' verifica también el esquema, sin migrarlo.
 assert_schema_migrated() {
   assert_can_read_mvp_private_paths
   local release_dir="${1:-$MVP_APP_DIR/current}"

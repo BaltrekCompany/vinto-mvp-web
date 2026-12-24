@@ -134,3 +134,94 @@ adicionales de producción ni ejecutar migraciones fuera del preflight autorizad
 - SHA b8b7b883ab6812e195a7227dda30b6eb9ab2bd7b: 26/27 workflows PASS; único fallo FOFF-02 consolidated build and security tests (run 51436194379, job 158941491935), dos pruebas en test_foff03_references.py.
 - La conexión de prueba devolvía solo fetchone para las nuevas consultas de etiquetas; el campo simulado no tenía ID. Se completa el doble de PostgreSQL con las consultas y filas reales del contrato de presentación, sin cambiar el código productivo ni relajar la validación de firmas, recetas, pesos o versiones.
 - Se verifican nombres y etiquetas exactas, digest canónico determinista y que cambiar exclusivamente una etiqueta cambie el digest. CI integral del nuevo SHA pendiente. Sin migraciones ni despliegue.
+
+
+## Preparación del despliegue único — OFFOP-RBE-DEPLOY-01
+
+CI: 27/27 workflows exitosos sobre `31f2aca12889e1357a0887475af78cd795bdeab0`.
+El código funcional de ese candidato se conserva. El ajuste de OPS descrito abajo
+requiere su propio gate antes de construir el artefacto principal del HEAD final.
+
+### Ancestralidad y recuperación
+
+- Último SHA productivo reportado: `53527ec5d8bb93980798377ece725bc4f626794a`, 0041.
+  Es ancestro del candidato, no hay regresión a main. PR #292 apunta a
+  `feature/rpb01-reporte-produccion-bobinas-20261210`; no retargetear a main.
+- Recuperación verificada por GitHub: `f6c7868fbf2ea1b9a0dce8a9202c2fcfbdc104e7`
+  (25/25 workflows PASS, ancestro del principal inmediatamente anterior a OFFOP-01).
+  Conserva P1-13 v6, P1-11 v5, correcciones previas de Bobinas/Rebobinado,
+  selección histórica de PV, reportes y los receptores de captura. Retorna a la
+  entrada/preparación por sector y no contiene la mejora general de etiquetas de
+  OFFOP-FIX-02; es recuperación **acotada a incidencias de acceso unificado /
+  presentación**, no resuelve defectos compartidos del backend o de otro módulo.
+- Comparación de inventario por blob: los 43 SQL del principal y recuperación son
+  idénticos. Dependencias fijadas idénticas (Starlette 1.11.2). Verificadores de
+  paquetes firmados por sector idénticos, receptores sin diferencias en la
+  comparación; los parsers anteriores ignoran etiquetas de presentación adicionales.
+  La compatibilidad operativa, incluido el replay de un paquete nuevo, se debe
+  ratificar contra copia aislada antes de migrar producción.
+- Nuevas exclusivamente respecto de 0041:
+  - `0042_operation_offline_review_forms.sql`: SHA-256 lógico
+    `ad7a2b2268f67a61059fe123bc32fe7844558705a4df100b4f36c31d86827536`.
+  - `0043_p113_optional_coil_v6.sql`: SHA-256 lógico
+    `ba9eb9b46133fb06bb37ae3736b3ba9fc1d2d5281424a444eb6b3b87c74f1552`.
+  Conservan versiones/capturas históricas. No activar 53527ec5 ni 32428422 ni
+  ningún release previo a 0043 una vez aplicado el esquema nuevo.
+
+### RPROD-T02 — activación con recuperación compatible (OPS)
+
+Hallazgo: deploy.sh comprobaba esquema solo del candidato y luego podía
+restaurar automáticamente el symlink de la versión anterior incompatible;
+rollback.sh version tampoco verificaba el esquema. Se corrige en GitHub:
+`CONFIRM=yes bash deploy.sh activate <principal-sha> <recovery-sha>`.
+Ambos releases se preparan y se prueba su esquema antes de la conmutación.
+La ruta explícita se registra en .previous-release-path (no se usa como entrada
+implícita de recuperación). Tras fallo de healthcheck, se vuelve a comprobar
+esquema de la recuperación y el gate D2 antes de conmutar; si no pasa, se
+bloquea, no se arranca código antiguo. El comando devuelve error incluso
+cuando recupera exitosamente. `rollback.sh version <sha>` valida esquema
+de destino bajo el mismo candado antes de mover current. No aplica ni revierte SQL.
+
+Prueba local aislada real de las funciones Bash sobre symlinks temporales con
+DB/systemctl/HTTP simulados: 18 pruebas D2, 5 escenarios de activación compatible
+(nueva migración, éxito con SHA explícito, healthcheck fallido y recuperación,
+drift del esquema antes del fallback, rollback manual incompatible/compatible),
+5 healthchecks fail-closed; todas PASS. No representa un ensayo VPS real.
+Conservar el gate existente, y comprobar en CI el ajuste OPS. Restauración ante
+incidente común a ambos releases: detener escrituras afectadas y escalar;
+no restaurar un dump ni descartar colas sin autorización.
+
+### Puertas de corte
+
+1. CI integral/relevante del HEAD final exacto y merge del PR al branch real
+   solo tras PASS; verificar árbol equivalente si merge commit difiere.
+2. Workflow canónico E2-D2, rama de ejecución main, target_sha exacto principal y
+   recuperación en dos ejecuciones independientes. Mismo dominio del piloto.
+   TAR + manifiesto de cada ZIP, hashes obtenidos de manifiestos y comprobados
+   contra TAR al transferir. No compilar en VPS.
+3. Claude verifica salud y SHA activo, permisos/flags sin cambios, contador y
+   checksums de migraciones, aislamiento del proyecto. Avisar operadores;
+   sincronizar colas antes del corte si pueden y conservar pendientes.
+4. Preparar ambos releases (dependencias fijadas; frontend del SHA respectivo).
+   En copia restaurada y aislada aplicar 0042/0043, verificar idempotencia,
+   v5/v6, revisión form_version_changed, referencias nuevas/anteriores, arranque
+   HTTP de ambos y recuperación simulada de fallo sin activar un SHA incompatible.
+5. **OPS:** verificar que los scripts instalados coincidan con la base revisada
+   o identificar divergencias antes de sustituir; respaldar los scripts y
+   conservar su ruta, dueño, permisos, configuración y candado. Instalar solo
+   deploy.sh, rollback.sh y lib_common.sh aprobados del SHA final; bash -n y
+   pruebas aisladas de D2/health/recuperación. No reemplazar .env ni otros scripts.
+6. Respaldo final consistente con servicios detenidos, restauración verificada,
+   solo 0042/0043, verificar --check con ambos releases y arrancar/probar el
+   candidato. Activar una sola vez con recovery-sha explícito. Healthchecks
+   backend, DB, frontend, Nginx y rutas protegidas; evidencias y conteos.
+   Recuperación se instala **inactiva**; solo activarla ante incidente.
+7. QA cliente pendiente: preparar conexión en los dispositivos, verificar
+   acceso único y claves anteriores, todos los formularios autorizados/OT
+   vigente, cola/idempotencia y transición de turno/OT; P1-13 v6 sin bobina,
+   P1-11 UM y tres posiciones, PV histórico y crías realmente elegibles,
+   regresión de reportes/Calidad. RPROD-T04 pendiente de decisión con negocio,
+   Excel diferido. No declarar QA funcional PASS por despliegue técnico.
+
+No ejecutar el despliegue desde ChatGPT. Transferencia y ejecución por
+PowerShell/Claude conforme a docs/METODOLOGIA-DE-TRABAJO.md.

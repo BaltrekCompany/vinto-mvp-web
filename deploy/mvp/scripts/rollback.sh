@@ -90,6 +90,10 @@ rollback_version() {
     assert_unit_is_ours "$unit"
   done
 
+  # RPROD-T02: check the exact target release against the effective
+  # migration inventory before switching. Read-only; never migrates or restores.
+  assert_schema_migrated "$release_dir"
+
   # D2-B2-OPS: no code downgrade while pending/published/reassigned
   # handoffs exist. Check before writing current.tmp or restarting services;
   # this uses the live release's read-only PG17 preflight.
