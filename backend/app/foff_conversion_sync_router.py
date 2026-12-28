@@ -149,7 +149,7 @@ def _verified_preparation(body:OfflineConversionIn, user:AuthenticatedUser)->tup
         references = refs.get("references")
         units = references.get("recipe_material_units") if isinstance(references, dict) else None
         try:
-            validate_unit_rows(form_code=body.form_code, values=body.values, units=units)
+            validate_unit_rows(form_code=body.form_code, values=body.values, units=units, form_version=body.form_version)
         except CaptureValidationError:
             raise HTTPException(422, "Unidad de consumo no coincide con la preparación firmada") from None
         if (body.form_code == "VINTO-P1-13" and body.values.get("cantidad_jabas") is not None
@@ -313,7 +313,9 @@ def _accept_conversion_capture_locked(body,response,user,connection,context,expi
     if not decision.allowed:
         raise HTTPException(403,"Permiso o versión no vigente")
     version_changed = (body.form_code in {"VINTO-P1-11", "VINTO-P1-13"}
-                       and body.form_version == 4 and decision.effective_version == 5)
+                       and body.form_version == 4 and decision.effective_version == 5) or (
+                       body.form_code == "VINTO-P1-13" and body.form_version in (4, 5)
+                       and decision.effective_version == 6)
     if decision.effective_version != body.form_version and not version_changed:
         raise HTTPException(403,"Permiso o versión no vigente")
     existing=_stored(connection,body.capture_id,user.user_id)

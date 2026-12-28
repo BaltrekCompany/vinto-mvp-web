@@ -125,6 +125,8 @@ def declared_materials(row):
             raise ConversionReportSourceError("Missing P1-11 positions")
         return [(p.get("tipo_material") if version >= 3 else None, p, version) for p in positions]
     if form == P113:
+        if version >= 6 and not fields.get("tipo_bobina") and not any(k+"_um" in fields for k in BALANCES):
+            return []  # production-only capture, not an unlinked consumption
         return [(fields.get("tipo_bobina") if version >= 3 else None, fields, version)]
     return []
 

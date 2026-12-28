@@ -267,7 +267,9 @@ test("alcance actualizado: RG01 no altera los formularios MP1/MP3 y P1-07 madre 
   assert.deepEqual(rg.machines, ["MP3"], "nunca MP1");
   assert.equal(rg.fields.length, 133);
   const migrations = readdirSync(join(root, "backend/migrations")).filter((f) => f.endsWith(".sql"));
-  assert.equal(migrations.length, 41, "31 base + 0032-0036 Offline/RBE + 0037 catálogo P1-32 + 0038 químicos + 0039 UM v2 + 0040 materiales receta + 0041 P1-11/P1-13 v5");
+  assert.equal(migrations.length, 43, "41 históricas + 0042 revisión offline + 0043 P1-13 v6");
+  assert.ok(migrations.includes("0042_operation_offline_review_forms.sql"), "ampliación aditiva de formularios de revisión offline");
+  assert.ok(migrations.includes("0043_p113_optional_coil_v6.sql"), "P1-13 v6 se publica sin cambiar los contratos históricos");
   assert.ok(migrations.includes("0041_conversion_consumption_units_v5.sql"), "P1-11/P1-13 v5 se publican con migración aditiva");
   assert.ok(migrations.includes("0039_p132_recipe_units_v2.sql"), "P1-32 v2 incorpora UM sin alterar formularios históricos");
   assert.ok(migrations.includes("0040_p132_recipe_material_master.sql"), "Materiales de receta incorporados de forma aditiva");

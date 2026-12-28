@@ -138,3 +138,120 @@ print("PASS gate ordering and legacy probe Python syntax")
 PY
 pass=$((pass+1))
 echo "D2_B2OPS_SHELL_TESTS=$pass PASS"
+
+
+# RPROD-T02: execute the real activation/rollback functions with isolated
+# filesystem + simulated DB/units/health. Never create systemd units or call
+# actual sudo/systemctl here; the existing privileged sandbox suite covers locks.
+(
+  export CONFIRM=yes
+  APP_DIR="$ROOT/compat"
+  MVP_APP_DIR="$APP_DIR"
+  SERVICE_USER="$MVP_SERVICE_USER"
+  PRIMARY_SHA="1111111111111111111111111111111111111111"
+  OLD_SHA="2222222222222222222222222222222222222222"
+  REC_SHA="3333333333333333333333333333333333333333"
+  PRIMARY="$APP_DIR/releases/$PRIMARY_SHA"
+  OLD="$APP_DIR/releases/$OLD_SHA"
+  REC="$APP_DIR/releases/$REC_SHA"
+  for rel in "$PRIMARY" "$OLD" "$REC"; do
+    mkdir -p "$rel/backend/.venv/bin" "$rel/dist/standalone"
+    : > "$rel/backend/.venv/bin/uvicorn"
+    chmod +x "$rel/backend/.venv/bin/uvicorn"
+    : > "$rel/dist/standalone/server.js"
+  done
+  : > "$OLD/incompatible-schema"
+
+  # Source only the functions under test, without invoking their entrypoints.
+  eval "$(sed -n '/^require_full_sha() {/,/^}/p' "$SCRIPT_DIR/deploy.sh")"
+  eval "$(sed -n '/^phase_activate() {/,/^}/p' "$SCRIPT_DIR/deploy.sh")"
+  eval "$(sed -n '/^rollback_version() {/,/^}/p' "$SCRIPT_DIR/rollback.sh")"
+  function [() {
+    if [[ "$#" -eq 3 && "$1" == "-f" &&
+      ( "$2" == "/etc/systemd/system/vinto-mvp-backend.service" ||
+        "$2" == "/etc/systemd/system/vinto-mvp-frontend.service" ) ]]; then
+      return 0
+    fi
+    builtin [ "$@"
+  }
+  assert_can_read_mvp_private_paths() { :; }
+  assert_service_user_is_ours() { :; }
+  assert_unit_is_ours() { :; }
+  acquire_activate_lock() { :; }
+  d2_ops_gate() { :; }
+  assert_schema_migrated() {
+    if [[ -f "$1/incompatible-schema" ]]; then
+      echo "simulated schema mismatch: $1" >&2
+      exit 1
+    fi
+  }
+  sudo() {
+    if [[ "$1" == "-u" ]]; then
+      shift 2
+      "$@"
+    elif [[ "$1" == "systemctl" ]]; then
+      printf '%s\n' "$*" >> "$ROOT/compat-systemctl"
+    else
+      return 1
+    fi
+  }
+  run_with_lock_fd_closed() { "$@"; }
+  sleep() { :; }
+  HEALTH_MODE=ok
+  mvp_healthcheck() {
+    if [[ "$(readlink -f "$APP_DIR/current")" == "$PRIMARY" && "$HEALTH_MODE" != ok ]]; then
+      if [[ "$HEALTH_MODE" == drift ]]; then : > "$REC/incompatible-schema"; fi
+      return 1
+    fi
+    return 0
+  }
+  reset_current() {
+    ln -sfn "$OLD" "$APP_DIR/current"
+    rm -f "$REC/incompatible-schema" "$APP_DIR/.previous-release-path"
+    : > "$ROOT/compat-systemctl"
+  }
+
+  reset_current
+  if (phase_activate "$PRIMARY_SHA") >"$ROOT/compat.log" 2>&1; then
+    echo "FAIL incompatible previous accepted" >&2; exit 1
+  fi
+  [[ "$(readlink -f "$APP_DIR/current")" == "$OLD" && ! -s "$ROOT/compat-systemctl" ]]
+  echo "PASS migration cut rejects incompatible previous before switching"
+
+  reset_current
+  (phase_activate "$PRIMARY_SHA" "$REC_SHA")
+  [[ "$(readlink -f "$APP_DIR/current")" == "$PRIMARY" ]]
+  [[ "$(cat "$APP_DIR/.previous-release-path")" == "$REC" ]]
+  echo "PASS healthy activation records explicit compatible recovery"
+
+  reset_current
+  HEALTH_MODE=fail
+  if (phase_activate "$PRIMARY_SHA" "$REC_SHA") >"$ROOT/compat.log" 2>&1; then
+    echo "FAIL failed activation returned success" >&2; exit 1
+  fi
+  [[ "$(readlink -f "$APP_DIR/current")" == "$REC" ]]
+  grep -Fq "healthcheck de la versión anterior OK" "$ROOT/compat.log"
+  [[ "$(wc -l < "$ROOT/compat-systemctl")" -eq 2 ]]
+  echo "PASS failed healthcheck reverts only to explicit compatible release"
+
+  reset_current
+  HEALTH_MODE=drift
+  if (phase_activate "$PRIMARY_SHA" "$REC_SHA") >"$ROOT/compat.log" 2>&1; then
+    echo "FAIL failed activation returned success" >&2; exit 1
+  fi
+  [[ "$(readlink -f "$APP_DIR/current")" == "$PRIMARY" ]]
+  grep -Fq "recuperación automática bloqueada por esquema incompatible" "$ROOT/compat.log"
+  [[ "$(wc -l < "$ROOT/compat-systemctl")" -eq 1 ]]
+  echo "PASS schema drift blocks automatic fallback"
+
+  rm -f "$REC/incompatible-schema"
+  HEALTH_MODE=ok
+  if (rollback_version "$OLD_SHA") >"$ROOT/compat.log" 2>&1; then
+    echo "FAIL incompatible manual rollback accepted" >&2; exit 1
+  fi
+  [[ "$(readlink -f "$APP_DIR/current")" == "$PRIMARY" ]]
+  (rollback_version "$REC_SHA")
+  [[ "$(readlink -f "$APP_DIR/current")" == "$REC" ]]
+  echo "PASS manual rollback refuses incompatible schema and permits compatible SHA"
+)
+echo "RPROD_T02_COMPATIBLE_ACTIVATION=PASS"

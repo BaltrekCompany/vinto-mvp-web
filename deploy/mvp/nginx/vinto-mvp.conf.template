@@ -29,11 +29,10 @@
 #     INDEPENDIENTE, posterior y con autorización propia (no cambia respecto de la versión
 #     anterior): instalar este archivo nunca abre el piloto por sí solo.
 #
-# Acceso restringido (satay/allow/deny vs. auth_basic): se deja preparado el primero (restricción
-# por IP/VPN) porque ya existe un rango conocido de la oficina/VPN de VINTO; si en el futuro se
-# prefiere autenticación adicional en vez de o además de la restricción por IP, descomentar el
-# bloque "auth_basic" de abajo y generar /etc/nginx/.htpasswd-vinto-mvp con `htpasswd` (fuera de
-# este repositorio, nunca versionado).
+# LOGIN-01: el navegador no debe exigir credenciales HTTP Basic adicionales para el
+# front ni para la API de VINTO. El login de aplicación y sus cookies/sesiones son la
+# autoridad para acceso a datos; los controles de red de esta plantilla permanecen
+# cerrados por defecto. No sustituir la configuración TLS del VPS con este archivo HTTP.
 
 server {
     listen 80;
@@ -52,10 +51,9 @@ server {
     allow __ALLOWED_CIDR__;      # OBLIGATORIO: sustituir por la IP/rango real antes de instalar.
     deny all;
 
-    # Alternativa/complemento a la restricción por IP: autenticación adicional con auth_basic.
-    # Descomentar junto con el bloque de arriba (o en su lugar) si se decide no depender solo de IP.
-    # auth_basic "VINTO MVP — piloto cerrado";
-    # auth_basic_user_file /etc/nginx/.htpasswd-vinto-mvp;
+    # LOGIN-01: cancelar únicamente el Basic heredado para el sitio VINTO MVP.
+    # No desactivar allow/deny ni modificar la autenticación de la aplicación.
+    auth_basic off;
     # ------------------------------------------------------------------------------------------------
 
     location /api/ {
@@ -101,6 +99,6 @@ server {
 # añade en DEP-02B ejecutando `certbot --nginx -d __DOMAIN__`, igual que ya está configurado para
 # vinto-tvc.baltrekservices.com. No se preconfigura aquí ninguna ruta de certificado porque
 # certbot todavía no los ha emitido para este subdominio. Abrir el piloto a los primeros usuarios
-# reales de VINTO REQUIERE que este bloque HTTPS ya exista y que el "allow" de arriba (o
-# auth_basic) siga activo: HTTPS por sí solo no sustituye la restricción de acceso del piloto
-# cerrado, son dos controles independientes.
+# reales de VINTO REQUIERE que este bloque HTTPS ya exista y que las restricciones de red
+# autorizadas sigan activas. HTTPS no sustituye la autorización de aplicación; aplicar
+# auth_basic off también en el vhost TLS efectivo de VINTO, sin tocar otros sitios.

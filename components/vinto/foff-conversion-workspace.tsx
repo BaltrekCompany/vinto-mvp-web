@@ -6,16 +6,15 @@
  * Local passphrase is not a backend login and cannot grant a server write.
  */
 import {useCallback,useEffect,useRef,useState} from "react";
+import type {OperationSectorAccess} from "@/lib/vinto/foff-operation-access";
 import {Button} from "@/components/ui/button";
-import {getDeviceKey} from "@/lib/vinto/device";
-import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
+import {activeSignedPreparations} from "@/lib/vinto/foff-active-preparations";
 import {P111RecipeRows} from "@/components/vinto/p111-recipe-rows";
 import {materialSelection,readUnitMap,unitOf,consumptionDisplay} from "@/lib/vinto/conversion-material-units";
 import {p111OfflineDraft,normalizeP111Offline,normalizeP113V5Offline} from "@/lib/vinto/p111-offline";
 import {materialOptionsFor} from "@/lib/vinto/p1-11-v3";
-import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
-import {listConversionOfflineProfiles,type ConversionOfflineProfile} from "@/lib/vinto/foff-conversion-profile";
-import {listProductionPreparations,readProductionPreparation,type ProductionPreparationRecord}
+import {type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
+import {readProductionPreparation,type ProductionPreparationRecord}
   from "@/lib/vinto/foff-production-preparation-store";
 import {verifyConversionPreparation,verifyConversionReferencePackage,
   type VerifiedConversionPreparation} from "@/lib/vinto/foff-conversion-preparation-verify";
@@ -30,8 +29,6 @@ import {enqueueConversionCapture,listConversionQueue,readConversionQueuePayload,
   from "@/lib/vinto/foff-conversion-local-queue";
 import {syncConversionPending} from "@/lib/vinto/foff-conversion-sync";
 import {conversionLocalMachines,conversionLocalForms} from "@/lib/vinto/foff-conversion-local-navigation";
-import {RebobinadoOfflineWorkspace} from "@/components/vinto/foff-rebobinado-workspace";
-import {BobinasOfflineWorkspace} from "@/components/vinto/foff-bobinas-workspace";
 
 type R=Record<string,unknown>;
 const object=(v:unknown):v is R=>Boolean(v&&typeof v==="object"&&!Array.isArray(v));
@@ -43,13 +40,13 @@ type OpenForm=Readonly<{
   preparation:VerifiedConversionPreparation;capture:VerifiedConversionCapture;
   definition:ConversionDefinition;references:R;envelope:R;authority:R;
 }>;
-type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null}>;
+type Props=Readonly<{online:boolean;access:OperationSectorAccess}>;
 
 function Field({field,value,onChange,disabled=false,options,optionLabels}:{
   field:ConversionField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
   optionLabels?:Readonly<Record<string,string>>;
 }){
-  const label=`${title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
+  const label=`${field.label??title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
   const common={className:"mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900",
     value:value===undefined||value===null?"":String(value),disabled,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>onChange(e.target.value)};
   return <label className="block text-sm font-medium text-slate-800">{label}
@@ -148,7 +145,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
       // Historical envelopes remain cryptographically verifiable after expiry.
       // The backend will accept an expired submission as a durable 202 review,
       // never as an operational capture. Client clock is not shift authority.
-      const normalized=p111Special?normalizeP111Offline(definition,valuesRef.current,opened.articleCode,recipe,row.formVersion,signedUnits):p113V5?normalizeP113V5Offline(definition,valuesRef.current,recipe,signedUnits,palletAvailable):normalizeConversionValues(definition,valuesRef.current,recipe);
+      const normalized=p111Special?normalizeP111Offline(definition,valuesRef.current,opened.articleCode,recipe,row.formVersion,signedUnits):p113V5?normalizeP113V5Offline(definition,valuesRef.current,recipe,signedUnits,palletAvailable,row.formVersion):normalizeConversionValues(definition,valuesRef.current,recipe);
       await save(valuesRef.current);
       await enqueueConversionCapture({
         identity,key,captureId,preparation,captureAuthority:capture,
@@ -257,7 +254,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   };
   const setSimple=(field:string,value:string)=>update(p113V5&&field==="tipo_bobina"?materialSelection(draft as Record<string,string>,field,value,signedUnits,row.formVersion):{...draft,[field]:value});
   return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900" data-foff-conversion="editor">
-    <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
+    <h3 className="font-semibold">{definition.name??"Formulario"} · {row.formCode} · versión {row.formVersion}</h3>
     <p className="text-sm text-slate-700">Máquina {row.machineCode} · OT {opened.workOrderId} · línea {opened.lineId} · artículo {opened.articleCode} · fecha {opened.operatingDate} · turno {opened.shiftCode}.</p>
     <p className="text-sm text-slate-600">Asignación {row.assignmentId}. Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
     {initializing?<p role="status">Abriendo borrador cifrado…</p>:<>
@@ -275,7 +272,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
         const raw=groupValues[g.code];
         const rows=Array.isArray(raw)?raw.filter(object):[];
         return <div key={g.id} className="space-y-2 border-t pt-3">
-          <h4 className="font-medium">{title(g.code)} · {rows.length} filas</h4>
+          <h4 className="font-medium">{g.label??title(g.code)} · {rows.length} filas</h4>
           {rows.map((line,i)=><div key={i} className="rounded border p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} optionLabels={materialLabels} value={line[f.key]}
@@ -318,85 +315,44 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   </section>;
 }
 
-export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
-  const [profiles,setProfiles]=useState<ConversionOfflineProfile[]>([]);
-  const [choice,setChoice]=useState("");
-  const [passphrase,setPassphrase]=useState("");
+// I/O and wall-clock checks belong to the explicit open action, not to React render.
+async function readVerifiedOpenForm(access:OperationSectorAccess,row:ProductionPreparationRecord):Promise<OpenForm>{
+  const {profile:selected,key,identity}=access;
+  const data=await readProductionPreparation(identity,key,row);
+  const refs=data.referenceData;
+  const refPackage=refs.referencePackage,prep=refs.preparationEnvelope,authority=refs.captureAuthority;
+  if(!object(refPackage)||!object(prep)||!object(authority))throw new Error("Paquete firmado incompleto.");
+  const validated=await verifyConversionPreparation(prep,selected.preparationPin,{
+    ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+    assignmentId:row.assignmentId,machineCode:row.machineCode,
+    formCode:row.formCode,formVersion:row.formVersion,
+  },Date.now());
+  await verifyConversionReferencePackage(refPackage,validated);
+  const capture=await verifyConversionCaptureAuthority(authority,selected.capturePin,{
+    ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+    assignmentId:row.assignmentId,machineCode:row.machineCode,
+    formCode:row.formCode,formVersion:row.formVersion,scopeSnapshotId:row.scopeSnapshotId,
+  },validated,Date.now());
+  if(validated.context.context_digest!==row.contextDigest||
+     validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
+  const definition=parseConversionDefinition(data.formDefinition);
+  return {row,key,identity,workOrderId:data.workOrderId,lineId:data.lineId,
+    articleCode:data.articleCode,operatingDate:data.operatingDate,shiftCode:data.shiftCode,
+    preparation:validated,capture,definition,
+    references:refPackage,envelope:prep,authority};
+}
+
+export function ConversionOfflineWorkspace({online,access}:Props){
+  const {preparations,preparationLabels,preparationDetails,activeDetails}=access;
   const [opened,setOpened]=useState<OpenForm|null>(null);
-  const [preparations,setPreparations]=useState<ProductionPreparationRecord[]>([]);
-  const [preparationLabels,setPreparationLabels]=useState<Record<string,string>>({});
-  const [preparationDetails,setPreparationDetails]=useState<Record<string,{article:string;date:string;shift:string;order:string;line:string}>>({});
-  const [activeDetails,setActiveDetails]=useState<Record<string,ActivePreparationDetail>>({});
-  const [key,setKey]=useState<CryptoKey|null>(null);
-  const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
-  const [moduleCode,setModuleCode]=useState("CONVERSION");
   const [machineCode,setMachineCode]=useState("");
-  useEffect(()=>{
-    let active=true;
-    listConversionOfflineProfiles(getDeviceKey().toLowerCase())
-      .then(items=>{if(active)setProfiles(currentUserId?items.filter(p=>p.ownerId===currentUserId.toLowerCase()):items);})
-      .catch(e=>{if(active)setMessage("Sin perfiles disponibles: "+errorText(e));});
-    return()=>{active=false;};
-  },[currentUserId]);
-  const selected=profiles.find(profile=>profile.id===choice)??profiles[0];
-  const unlock=async()=>{
-    if(!selected||busy)return;
-    setBusy(true);setMessage("");
-    try{
-      const vaultKey=await unlockLocalVault(selected.vaultRecord,passphrase);
-      const owner={ownerId:selected.ownerId,deviceKey:selected.deviceKey};
-      const items=await listProductionPreparations(owner);
-      const conversions=items.filter(p=>p.sectorCode==="CONVERSION");
-      const labels:Record<string,string>={};
-      const details:Record<string,{article:string;date:string;shift:string;order:string;line:string}>={};
-      const active:Record<string,ActivePreparationDetail>={};
-      for(const item of conversions){
-        try{
-          const data=await readProductionPreparation(owner,vaultKey,item);
-          details[item.id]={article:data.articleCode,date:data.operatingDate,shift:data.shiftCode,order:data.workOrderId,line:data.lineId};
-          const envelope=data.referenceData.preparationEnvelope;
-          if(object(envelope)&&object(envelope.payload)&&
-             typeof envelope.payload.issued_at==="string"&&typeof envelope.payload.expires_at==="string")
-            active[item.id]={operatingDate:data.operatingDate,issuedAt:envelope.payload.issued_at,expiresAt:envelope.payload.expires_at};
-          labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)}`;
-        }catch{
-          labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
-        }
-      }
-      setPreparationLabels(labels);setPreparationDetails(details);setActiveDetails(active);
-      setIdentity(owner);setKey(vaultKey);setPreparations(conversions);
-      setPassphrase("");
-    }catch(e){setMessage("No se pudo abrir el perfil cifrado: "+errorText(e));}
-    finally{setBusy(false);}
-  };
   const open=async(row:ProductionPreparationRecord)=>{
-    if(!identity||!key||!selected)return;
+    if(!access.identity||!access.key||!access.profile)return;
     setBusy(true);setMessage("");
     try{
-      const data=await readProductionPreparation(identity,key,row);
-      const refs=data.referenceData;
-      const refPackage=refs.referencePackage,prep=refs.preparationEnvelope,authority=refs.captureAuthority;
-      if(!object(refPackage)||!object(prep)||!object(authority))throw new Error("Paquete firmado incompleto.");
-      const validated=await verifyConversionPreparation(prep,selected.preparationPin,{
-        ownerId:identity.ownerId,deviceKey:identity.deviceKey,
-        assignmentId:row.assignmentId,machineCode:row.machineCode,
-        formCode:row.formCode,formVersion:row.formVersion,
-      },Date.parse(String((object(prep.payload)?prep.payload.issued_at:"")))+1000);
-      await verifyConversionReferencePackage(refPackage,validated);
-      const capture=await verifyConversionCaptureAuthority(authority,selected.capturePin,{
-        ownerId:identity.ownerId,deviceKey:identity.deviceKey,
-        assignmentId:row.assignmentId,machineCode:row.machineCode,
-        formCode:row.formCode,formVersion:row.formVersion,scopeSnapshotId:row.scopeSnapshotId,
-      },validated,Date.parse(String((object(authority.payload)?authority.payload.issued_at:"")))+1000);
-      if(validated.context.context_digest!==row.contextDigest||
-         validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
-      const definition=parseConversionDefinition(data.formDefinition);
-      setOpened({row,key,identity,workOrderId:data.workOrderId,lineId:data.lineId,
-        articleCode:data.articleCode,operatingDate:data.operatingDate,shiftCode:data.shiftCode,
-        preparation:validated,capture,definition,
-        references:refPackage,envelope:prep,authority});
+      setOpened(await readVerifiedOpenForm(access,row));
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
   };
@@ -404,41 +360,9 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
   const machines=conversionLocalMachines(currentPreparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
   const visiblePreparations=conversionLocalForms(currentPreparations,activeMachine);
-  return <main className="min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8" data-foff-conversion="workspace">
-    <div className="mx-auto max-w-5xl space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">
-      <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">VINTO · Producción digital</p>
-        <h2 className="mt-1 text-2xl font-bold text-white">Front operativo · Offline</h2>
-        <p className="mt-1 text-sm text-emerald-100">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
-      <Button variant="outline" className="shrink-0 border-white/40 bg-white text-[#123f32] hover:bg-emerald-50 hover:text-[#123f32]" onClick={onExit}>Volver</Button>
-    </header>
-      <section aria-label="Módulos operativos" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-        <h3 className="font-semibold">1. Selecciona el módulo</h3>
-        <div className="flex flex-wrap gap-2">
-          {([{code:"CONVERSION",label:"Conversión"},{code:"REBOBINADO",label:"Rebobinado"},{code:"BOBINAS",label:"Bobinas"}] as const).map(front=><Button key={front.code} type="button"
-            variant={moduleCode===front.code?"default":"outline"} className={moduleCode===front.code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"} onClick={()=>{setModuleCode(front.code);setOpened(null);}}>{front.label}</Button>)}
-        </div>
-      </section>
-
-    {moduleCode==="REBOBINADO"?<RebobinadoOfflineWorkspace online={online} onExit={onExit} currentUserId={currentUserId} embedded/>:moduleCode==="BOBINAS"?<BobinasOfflineWorkspace online={online} onExit={onExit} currentUserId={currentUserId} embedded/>:!key?<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-      <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
-      <label className="block text-sm">Operador con preparación previa
-        <select className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900" value={selected?.id??""}
-          onChange={e=>setChoice(e.target.value)}>
-          {profiles.map(p=><option key={p.id} value={p.id}>{p.displayName} · {p.ownerId.slice(0,8)}</option>)}
-        </select>
-      </label>
-      <label className="block text-sm">Clave local de Operación
-        <input type="password" autoComplete="off" className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900"
-          value={passphrase} onChange={e=>setPassphrase(e.target.value)}/>
-      </label>
-      <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
-      {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Conversión iniciada y usa «Preparar en este dispositivo». Hasta entonces no es posible capturar offline.</p>}
-    </section>:<>
-      
-      {moduleCode==="CONVERSION"&&<>
-        <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">2. Selecciona la máquina</h3>
+  return <div className="w-full space-y-5" data-foff-conversion="workspace">
+    <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
+          <h3 className="font-semibold">Máquinas preparadas de Conversión</h3>
           {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Conversión preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
             {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
               className={activeMachine===code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"}
@@ -446,11 +370,11 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
           </div>}
         </section>
         <section aria-label="Formularios firmados" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">3. Formularios preparados ({visiblePreparations.length})</h3>
+          <h3 className="font-semibold">Formularios preparados de Conversión ({visiblePreparations.length})</h3>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {visiblePreparations.map(row=>{
               const detail=preparationDetails[row.id];
-              const name=({"VINTO-P1-11":"Consumo de bobinas","VINTO-P1-12":"Producción diaria de papel higiénico","VINTO-P1-13":"Producción de servilletas","VINTO-P1-16":"Registro de control de merma"} as Record<string,string>)[row.formCode]??"Formulario de Conversión";
+              const name=({"VINTO-P1-11":"Consumo de bobinas","VINTO-P1-12":"Producción diaria de papel higiénico","VINTO-P1-13":"Producción diaria de servilletas y especiales","VINTO-P1-16":"Registro de control de merma"} as Record<string,string>)[row.formCode]??"Formulario de Conversión";
               return <button key={row.id} type="button" disabled={busy} onClick={()=>void open(row)}
                 className="group flex min-h-[210px] min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-left text-slate-950 shadow-sm transition-colors hover:border-[#146b4f] hover:bg-emerald-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146b4f] disabled:cursor-not-allowed disabled:opacity-60">
                 <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">Preparado para offline</span>
@@ -469,12 +393,6 @@ export function ConversionOfflineWorkspace({online,onExit,currentUserId}:Props){
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
-      </>}
-    </>}
-    {!online&&<p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-      Sin Internet: los borradores permanecen cifrados. Se requiere iniciar sesión online para sincronizar.
-    </p>}
     {message&&<p role="status" className="text-sm text-amber-900">{message}</p>}
-    </div>
-  </main>;
+  </div>;
 }

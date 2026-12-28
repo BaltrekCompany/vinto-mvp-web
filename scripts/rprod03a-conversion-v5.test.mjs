@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {P111_V5_GROUPS,emptyP111V3Draft,normalizeP111V3Draft,createP111V3Attempt} from "../lib/vinto/p1-11-v3.ts";
 import {parseP111Capture} from "../lib/vinto/p1-11.ts";
-import {P113_V5,P113_V4,checkP113Unit} from "../lib/vinto/p1-13-v3.ts";
+import {P113_V5,P113_V4,P113_V6,checkP113Unit,checkP113V6Unit} from "../lib/vinto/p1-13-v3.ts";
 import {normalizeP111Offline,p111OfflineDraft} from "../lib/vinto/p111-offline.ts";
 import {materialSelection,consumptionDisplay,readUnitMap} from "../lib/vinto/conversion-material-units.ts";
 const units={"9483":"KG","9733":"UN","9397":"L"};
@@ -73,4 +73,18 @@ test("P113 offline normalization validates the projected UM and optional pallet"
  assert.throws(()=>normalizeP113V5Offline(definition,{...raw,unidad_medida:"KG"},Object.keys(units),units));
  assert.throws(()=>normalizeP113V5Offline(definition,{...raw,cantidad_jabas:"0"},Object.keys(units),units));
  assert.throws(()=>normalizeP113V5Offline(definition,{...raw,saldo_inicial_kg:"5"},Object.keys(units),units));
+});
+
+
+test("P113 v6: production only, optional number and strict UM for consumption",async()=>{
+    const {normalizeP113V5Offline}=await import("../lib/vinto/p111-offline.ts");
+    const definition={groups:[],fields:P113_V6.fields.map((f,i)=>({key:f.key,value_type:f.kind,required:f.required,group_id:null,source:"manual",unit:null,display_order:i,options:[]}))};
+    assert.equal(checkP113V6Unit({cantidad_jabas:"2"},units),null);
+    assert.ok(checkP113V6Unit({ingreso_um:"0"},units));
+    assert.ok(checkP113V6Unit({},units));
+    assert.ok(P113_V6.createAttempt({cantidad_jabas:"2"},id,id,()=>id).ok);
+    assert.deepEqual(normalizeP113V5Offline(definition,{cantidad_jabas:"2"},[],units,true,6),{cantidad_jabas:2});
+    assert.throws(()=>normalizeP113V5Offline(definition,{ingreso_um:"0"},[],units,true,6));
+    assert.equal(P113_V6.parseCapture(envelope("VINTO-P1-13",5,{tipo_bobina:"9733",numero_bobina:"B"})),null);
+    assert.ok(P113_V6.parseCapture(envelope("VINTO-P1-13",6,{tipo_bobina:"9733",unidad_medida:"UN"})));
 });

@@ -85,3 +85,30 @@ class RewindingExportPermissionTests(unittest.TestCase):
         source = (BACKEND / "app/rewinding_export/service.py").read_text(encoding="utf-8")
         self.assertIn("hashlib.sha256(content).hexdigest() != expected", source)
         self.assertIn("pdf_bytes", source)
+
+
+class HistoricalPvVisibilityTests(unittest.TestCase):
+    def test_historical_pvs_are_machine_scoped_and_deduplicated(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from app.rewinding_export import repository
+
+        rows = [
+            {"machine_code": "COPASA", "pv_reference": "PV-HIST"},
+            {"machine_code": "COPASA", "pv_reference": "PV-HIST"},
+            {"machine_code": "OTHER", "pv_reference": "PV-PRIVATE"},
+        ]
+        with patch.object(repository, "rows", return_value=rows), \
+             patch.object(repository, "authorize", side_effect=[
+                 SimpleNamespace(allowed=True), SimpleNamespace(allowed=False)
+             ]) as authorize:
+            self.assertEqual(repository.visible_historical_pvs(object(), object()), {"PV-HIST"})
+            self.assertEqual(authorize.call_count, 2)
+
+    def test_historical_query_does_not_modify_export_eligibility(self):
+        from app.rewinding_export import repository
+        self.assertIn("'closed'", repository.HISTORICAL_PVS_SQL)
+        self.assertIn("IS DISTINCT FROM 'qa'", repository.HISTORICAL_PVS_SQL)
+        self.assertIn("production_confirmed", repository.SOURCE_MOTHERS_SQL)
+        self.assertIn("q.status='released'", repository.SOURCE_MOTHERS_SQL)
+        self.assertIn("r.released_at IS NULL", repository.SOURCE_MOTHERS_SQL)

@@ -6,12 +6,11 @@
  * Local passphrase is not a backend login and cannot grant a server write.
  */
 import {useCallback,useEffect,useRef,useState} from "react";
+import type {OperationSectorAccess} from "@/lib/vinto/foff-operation-access";
 import {Button} from "@/components/ui/button";
-import {getDeviceKey} from "@/lib/vinto/device";
-import {activeSignedPreparations,type ActivePreparationDetail} from "@/lib/vinto/foff-active-preparations";
-import {unlockLocalVault,type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
-import {listBobinasOfflineProfiles,type BobinasOfflineProfile} from "@/lib/vinto/foff-bobinas-profile";
-import {listProductionPreparations,readProductionPreparation,type ProductionPreparationRecord}
+import {activeSignedPreparations} from "@/lib/vinto/foff-active-preparations";
+import {type OfflineVaultIdentity} from "@/lib/vinto/offline-vault";
+import {readProductionPreparation,type ProductionPreparationRecord}
   from "@/lib/vinto/foff-production-preparation-store";
 import {verifyBobinasPreparation,verifyBobinasReferencePackage,
   type VerifiedBobinasPreparation} from "@/lib/vinto/foff-bobinas-preparation-verify";
@@ -37,12 +36,12 @@ type OpenForm=Readonly<{
   preparation:VerifiedBobinasPreparation;capture:VerifiedBobinasCapture;
   definition:BobinasDefinition;references:R;envelope:R;authority:R;
 }>;
-type Props=Readonly<{online:boolean;onExit:()=>void;currentUserId?:string|null;embedded?:boolean}>;
+type Props=Readonly<{online:boolean;access:OperationSectorAccess}>;
 
 function Field({field,value,onChange,disabled=false,options}:{
   field:BobinasField;value:unknown;onChange:(value:string)=>void;disabled?:boolean;options?:readonly string[];
 }){
-  const label=`${title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
+  const label=`${field.label??title(field.key)}${field.required?" *":""}${field.unit?" ("+field.unit+")":""}`;
   const common={className:"mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900",
     value:value===undefined||value===null?"":String(value),disabled,onChange:(e:React.ChangeEvent<HTMLInputElement>)=>onChange(e.target.value)};
   return <label className="block text-sm font-medium text-slate-800">{label}
@@ -236,7 +235,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   };
   const setSimple=(field:string,value:string)=>update({...draft,[field]:value});
   return <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-slate-900" data-foff-bobinas="editor">
-    <h3 className="font-semibold">Formulario {row.formCode} · versión {row.formVersion}</h3>
+    <h3 className="font-semibold">{definition.name??"Formulario"} · {row.formCode} · versión {row.formVersion}</h3>
     <p className="text-sm text-slate-700">Máquina {row.machineCode} · OT {opened.workOrderId} · línea {opened.lineId} · artículo {opened.articleCode} · fecha {opened.operatingDate} · turno {opened.shiftCode}.</p>
     <p className="text-sm text-slate-600">Asignación {row.assignmentId}. Los valores quedan cifrados localmente. El servidor validará los datos al sincronizar.</p>
     {initializing?<p role="status">Abriendo borrador cifrado…</p>:<>
@@ -250,7 +249,7 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
         const raw=groupValues[g.code];
         const rows=Array.isArray(raw)?raw.filter(object):[];
         return <div key={g.id} className="space-y-2 border-t pt-3">
-          <h4 className="font-medium">{title(g.code)} · {rows.length} filas</h4>
+          <h4 className="font-medium">{g.label??title(g.code)} · {rows.length} filas</h4>
           {rows.map((line,i)=><div key={i} className="rounded border p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               {fields.map(f=><Field key={f.key} field={f} disabled={alreadyQueued} options={(f.key==="tipo_material"||f.key==="tipo_bobina")?recipe:undefined} value={line[f.key]}
@@ -292,85 +291,44 @@ function EditForm({opened,online}:Readonly<{opened:OpenForm;online:boolean}>){
   </section>;
 }
 
-export function BobinasOfflineWorkspace({online,onExit,currentUserId,embedded=false}:Props){
-  const [profiles,setProfiles]=useState<BobinasOfflineProfile[]>([]);
-  const [choice,setChoice]=useState("");
-  const [passphrase,setPassphrase]=useState("");
+// I/O and wall-clock checks belong to the explicit open action, not to React render.
+async function readVerifiedOpenForm(access:OperationSectorAccess,row:ProductionPreparationRecord):Promise<OpenForm>{
+  const {profile:selected,key,identity}=access;
+  const data=await readProductionPreparation(identity,key,row);
+  const refs=data.referenceData;
+  const refPackage=refs.referencePackage,prep=refs.preparationEnvelope,authority=refs.captureAuthority;
+  if(!object(refPackage)||!object(prep)||!object(authority))throw new Error("Paquete firmado incompleto.");
+  const validated=await verifyBobinasPreparation(prep,selected.preparationPin,{
+    ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+    assignmentId:row.assignmentId,machineCode:row.machineCode,
+    formCode:row.formCode,formVersion:row.formVersion,
+  },Date.now());
+  await verifyBobinasReferencePackage(refPackage,validated);
+  const capture=await verifyBobinasCaptureAuthority(authority,selected.capturePin,{
+    ownerId:identity.ownerId,deviceKey:identity.deviceKey,
+    assignmentId:row.assignmentId,machineCode:row.machineCode,
+    formCode:row.formCode,formVersion:row.formVersion,scopeSnapshotId:row.scopeSnapshotId,
+  },validated,Date.now());
+  if(validated.context.context_digest!==row.contextDigest||
+     validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
+  const definition=parseBobinasDefinition(data.formDefinition);
+  return {row,key,identity,workOrderId:data.workOrderId,lineId:data.lineId,
+    articleCode:data.articleCode,operatingDate:data.operatingDate,shiftCode:data.shiftCode,
+    preparation:validated,capture,definition,
+    references:refPackage,envelope:prep,authority};
+}
+
+export function BobinasOfflineWorkspace({online,access}:Props){
+  const {preparations,preparationLabels,preparationDetails,activeDetails}=access;
   const [opened,setOpened]=useState<OpenForm|null>(null);
-  const [preparations,setPreparations]=useState<ProductionPreparationRecord[]>([]);
-  const [preparationLabels,setPreparationLabels]=useState<Record<string,string>>({});
-  const [preparationDetails,setPreparationDetails]=useState<Record<string,{article:string;date:string;shift:string;order:string;line:string}>>({});
-  const [activeDetails,setActiveDetails]=useState<Record<string,ActivePreparationDetail>>({});
-  const [key,setKey]=useState<CryptoKey|null>(null);
-  const [identity,setIdentity]=useState<OfflineVaultIdentity|null>(null);
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
-
   const [machineCode,setMachineCode]=useState("");
-  useEffect(()=>{
-    let active=true;
-    listBobinasOfflineProfiles(getDeviceKey().toLowerCase())
-      .then(items=>{if(active)setProfiles(currentUserId?items.filter(p=>p.ownerId===currentUserId.toLowerCase()):items);})
-      .catch(e=>{if(active)setMessage("Sin perfiles disponibles: "+errorText(e));});
-    return()=>{active=false;};
-  },[currentUserId]);
-  const selected=profiles.find(profile=>profile.id===choice)??profiles[0];
-  const unlock=async()=>{
-    if(!selected||busy)return;
-    setBusy(true);setMessage("");
-    try{
-      const vaultKey=await unlockLocalVault(selected.vaultRecord,passphrase);
-      const owner={ownerId:selected.ownerId,deviceKey:selected.deviceKey};
-      const items=await listProductionPreparations(owner);
-      const bobinass=items.filter(p=>p.sectorCode==="BOBINAS");
-      const labels:Record<string,string>={};
-      const details:Record<string,{article:string;date:string;shift:string;order:string;line:string}>={};
-      const active:Record<string,ActivePreparationDetail>={};
-      for(const item of bobinass){
-        try{
-          const data=await readProductionPreparation(owner,vaultKey,item);
-          details[item.id]={article:data.articleCode,date:data.operatingDate,shift:data.shiftCode,order:data.workOrderId,line:data.lineId};
-          const envelope=data.referenceData.preparationEnvelope;
-          if(object(envelope)&&object(envelope.payload)&&
-             typeof envelope.payload.issued_at==="string"&&typeof envelope.payload.expires_at==="string")
-            active[item.id]={operatingDate:data.operatingDate,issuedAt:envelope.payload.issued_at,expiresAt:envelope.payload.expires_at};
-          labels[item.id]=`Artículo ${data.articleCode} · ${data.operatingDate} · turno ${data.shiftCode} · OT ${data.workOrderId.slice(0,8)} · línea ${data.lineId.slice(0,8)}`;
-        }catch{
-          labels[item.id]=`Preparación ${item.id.slice(0,8)} · datos no disponibles; revisar antes de capturar`;
-        }
-      }
-      setPreparationLabels(labels);setPreparationDetails(details);setActiveDetails(active);
-      setIdentity(owner);setKey(vaultKey);setPreparations(bobinass);
-      setPassphrase("");
-    }catch(e){setMessage("No se pudo abrir el perfil cifrado: "+errorText(e));}
-    finally{setBusy(false);}
-  };
   const open=async(row:ProductionPreparationRecord)=>{
-    if(!identity||!key||!selected)return;
+    if(!access.identity||!access.key||!access.profile)return;
     setBusy(true);setMessage("");
     try{
-      const data=await readProductionPreparation(identity,key,row);
-      const refs=data.referenceData;
-      const refPackage=refs.referencePackage,prep=refs.preparationEnvelope,authority=refs.captureAuthority;
-      if(!object(refPackage)||!object(prep)||!object(authority))throw new Error("Paquete firmado incompleto.");
-      const validated=await verifyBobinasPreparation(prep,selected.preparationPin,{
-        ownerId:identity.ownerId,deviceKey:identity.deviceKey,
-        assignmentId:row.assignmentId,machineCode:row.machineCode,
-        formCode:row.formCode,formVersion:row.formVersion,
-      },Date.parse(String((object(prep.payload)?prep.payload.issued_at:"")))+1000);
-      await verifyBobinasReferencePackage(refPackage,validated);
-      const capture=await verifyBobinasCaptureAuthority(authority,selected.capturePin,{
-        ownerId:identity.ownerId,deviceKey:identity.deviceKey,
-        assignmentId:row.assignmentId,machineCode:row.machineCode,
-        formCode:row.formCode,formVersion:row.formVersion,scopeSnapshotId:row.scopeSnapshotId,
-      },validated,Date.parse(String((object(authority.payload)?authority.payload.issued_at:"")))+1000);
-      if(validated.context.context_digest!==row.contextDigest||
-         validated.snapshotId!==row.scopeSnapshotId)throw new Error("Contexto original no coincide.");
-      const definition=parseBobinasDefinition(data.formDefinition);
-      setOpened({row,key,identity,workOrderId:data.workOrderId,lineId:data.lineId,
-        articleCode:data.articleCode,operatingDate:data.operatingDate,shiftCode:data.shiftCode,
-        preparation:validated,capture,definition,
-        references:refPackage,envelope:prep,authority});
+      setOpened(await readVerifiedOpenForm(access,row));
     }catch(e){setMessage("No se puede habilitar esta preparación: "+errorText(e));}
     finally{setBusy(false);}
   };
@@ -378,32 +336,9 @@ export function BobinasOfflineWorkspace({online,onExit,currentUserId,embedded=fa
   const machines=bobinasLocalMachines(currentPreparations);
   const activeMachine=machines.includes(machineCode)?machineCode:machines[0];
   const visiblePreparations=bobinasLocalForms(currentPreparations,activeMachine);
-  return <main className={embedded?"w-full text-slate-950":"min-h-screen w-full bg-[#f3f6f4] px-4 py-6 text-slate-950 md:px-8"} data-foff-bobinas="workspace">
-    <div className="mx-auto max-w-5xl space-y-5">
-    {!embedded&&<header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#123f32] p-5 text-white shadow-sm md:p-6">
-      <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-emerald-200">VINTO · Producción digital</p>
-        <h2 className="mt-1 text-2xl font-bold text-white">Front operativo · Offline</h2>
-        <p className="mt-1 text-sm text-emerald-100">Desbloqueo local y formularios firmados para este dispositivo.</p></div>
-      <Button variant="outline" className="shrink-0 border-white/40 bg-white text-[#123f32] hover:bg-emerald-50 hover:text-[#123f32]" onClick={onExit}>Volver</Button>
-    </header>}
-    {!key?<section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-      <p className="text-sm text-slate-700">Primero desbloquea el dispositivo con tu clave local de Operación. La clave no sustituye el inicio de sesión ni concede permisos de producción.</p>
-      <label className="block text-sm">Operador con preparación previa
-        <select className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900" value={selected?.id??""}
-          onChange={e=>setChoice(e.target.value)}>
-          {profiles.map(p=><option key={p.id} value={p.id}>{p.displayName} · {p.ownerId.slice(0,8)}</option>)}
-        </select>
-      </label>
-      <label className="block text-sm">Clave local de Operación
-        <input type="password" autoComplete="off" className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-slate-900"
-          value={passphrase} onChange={e=>setPassphrase(e.target.value)}/>
-      </label>
-      <Button disabled={!selected||passphrase.length<16||busy} onClick={()=>void unlock()}>Desbloquear Front operativo</Button>
-      {profiles.length===0&&<p role="status" className="text-sm text-amber-900">Este dispositivo no tiene preparaciones firmadas. Con Internet e inicio de sesión, abre una línea de Bobinas iniciada y usa «Preparar todos los formularios». Hasta entonces no es posible capturar offline.</p>}
-    </section>:<>
-
-        <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">{embedded?"Máquinas preparadas de Bobinas":"2. Selecciona la máquina"}</h3>
+  return <div className="w-full space-y-5" data-foff-bobinas="workspace">
+    <section aria-label="Máquinas preparadas" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
+          <h3 className="font-semibold">Máquinas preparadas de Bobinas</h3>
           {machines.length===0?<p role="status" className="text-sm text-amber-900">No hay formularios de Bobinas preparados en este dispositivo. Debes prepararlos online desde una ejecución autorizada.</p>:<div className="flex flex-wrap gap-2">
             {machines.map(code=><Button type="button" key={code} variant={activeMachine===code?"default":"outline"}
               className={activeMachine===code?"bg-[#146b4f] text-white hover:bg-[#10563f]":"border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"}
@@ -411,11 +346,11 @@ export function BobinasOfflineWorkspace({online,onExit,currentUserId,embedded=fa
           </div>}
         </section>
         <section aria-label="Formularios firmados" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
-          <h3 className="font-semibold">{embedded?"Formularios preparados de Bobinas":"3. Formularios preparados"} ({visiblePreparations.length})</h3>
+          <h3 className="font-semibold">Formularios preparados de Bobinas ({visiblePreparations.length})</h3>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {visiblePreparations.map(row=>{
               const detail=preparationDetails[row.id];
-              const name=({"VINTO-P1-01":"Registro de producción MP3","VINTO-P1-02":"Registro de producción MP1","VINTO-P1-04":"Registro de bobinas P1-04","VINTO-P1-05":"Registro de bobinas P1-05","VINTO-P1-31":"Registro de bobinas P1-31","VINTO-MP3-01":"Inspección MP3"} as Record<string,string>)[row.formCode]??"Formulario de Bobinas";
+              const name=({"VINTO-P1-01":"Operación e inspección de máquina","VINTO-P1-02":"Parámetros de operación de máquina MP1","VINTO-P1-03":"Registro de producción de bobinas","VINTO-P1-04":"Registro de consumo de fibra","VINTO-P1-05":"Registro de tubetes","VINTO-P1-06":"Registro de control de fardos","VINTO-P1-31":"Consumo de químicos","VINTO-MP3-01":"Operación e inspección de máquina MP3"} as Record<string,string>)[row.formCode]??"Formulario de Bobinas";
               return <button key={row.id} type="button" disabled={busy} onClick={()=>void open(row)}
                 className="group flex min-h-[210px] min-w-0 flex-col items-start gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-left text-slate-950 shadow-sm transition-colors hover:border-[#146b4f] hover:bg-emerald-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#146b4f] disabled:cursor-not-allowed disabled:opacity-60">
                 <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">Preparado para offline</span>
@@ -434,11 +369,6 @@ export function BobinasOfflineWorkspace({online,onExit,currentUserId,embedded=fa
           </div>
         </section>
         {opened&&opened.row.machineCode===activeMachine&&<EditForm key={opened.row.id} opened={opened} online={online}/>}
-    </>}
-    {!online&&<p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-      Sin Internet: los borradores permanecen cifrados. Se requiere iniciar sesión online para sincronizar.
-    </p>}
     {message&&<p role="status" className="text-sm text-amber-900">{message}</p>}
-    </div>
-  </main>;
+  </div>;
 }

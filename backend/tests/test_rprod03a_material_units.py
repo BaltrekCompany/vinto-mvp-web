@@ -57,3 +57,15 @@ class ConversionMaterialUnitsTests(TestCase):
             with patch(validator.__module__+".recipe_codes",return_value={"PRODUCT":frozenset({"M-2"})}):
                 validator(db,form_version_id="v4",article_version_id="article",values=vals)
             self.assertEqual(db.execute.call_count,2)
+
+
+class OptionalP113V6Tests(TestCase):
+    def test_production_only_and_optional_number(self):
+        for values in ({"cantidad_jabas": 2}, {"numero_bobina": "B"}, {"observaciones": "note"}):
+            validate_unit_rows(form_code="VINTO-P1-13",values=values,units={},form_version=6)
+        for values in ({}, {"ingreso_um":"0"}, {"unidad_medida":"UN"}):
+            with self.assertRaises(CaptureValidationError):
+                validate_unit_rows(form_code="VINTO-P1-13",values=values,units={},form_version=6)
+        validate_unit_rows(form_code="VINTO-P1-13",values={"tipo_bobina":"M-2","unidad_medida":"UN","ingreso_um":"2"},units={"M-2":"UN"},form_version=6)
+        with self.assertRaises(CaptureValidationError):
+            validate_unit_rows(form_code="VINTO-P1-13",values={"cantidad_jabas":2},units={},form_version=5)

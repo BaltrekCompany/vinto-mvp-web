@@ -43,10 +43,17 @@ def validate_consumption_units(connection, *, article_code, form_code, values):
     validate_unit_rows(form_code=form_code, values=values, units=lookup)
 
 
-def validate_unit_rows(*, form_code, values, units):
+def validate_unit_rows(*, form_code, values, units, form_version=5):
     """Exact unit match for either an authenticated live master or a signed map."""
     if form_code not in FORMS or not isinstance(values, dict) or not isinstance(units, dict):
         raise CaptureValidationError("Formulario o referencias de consumo no admitidos")
+    if form_code == "VINTO-P1-13" and form_version >= 6 and not values.get("tipo_bobina"):
+        if any(key in values and values[key] not in (None, "") for key in
+               ("saldo_inicial_um", "ingreso_um", "saldo_final_um", "unidad_medida")):
+            raise CaptureValidationError("P1-13: selecciona material y UM para registrar consumo")
+        if not any(value not in (None, "") for value in values.values()):
+            raise CaptureValidationError("P1-13: indica al menos un dato")
+        return
     if form_code == "VINTO-P1-11":
         groups = values.get("_groups")
         rows = groups.get("bobinas") if isinstance(groups, dict) else None

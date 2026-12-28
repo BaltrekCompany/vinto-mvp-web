@@ -32,7 +32,7 @@ async function postJson(path:string,body:R,signal?:AbortSignal):Promise<R>{
 }
 export type ConversionPrepareRequest=Readonly<{
   assignmentId:string;machineCode:string;formCode:string;formVersion:number;
-  localPassphrase:string;
+  localPassphrase:string;expectedIdentity?:OfflineVaultIdentity;shellAlreadyPrepared?:boolean;
 }>;
 export async function prepareConversionForm(
   request:ConversionPrepareRequest,signal?:AbortSignal,
@@ -48,6 +48,9 @@ export async function prepareConversionForm(
   if(session.status!=="authenticated"||!session.user.permissions.includes("production.capture"))
     throw new Error("foff_conversion_login_required");
   const identity:OfflineVaultIdentity={ownerId:session.user.id.toLowerCase(),deviceKey:getDeviceKey().toLowerCase()};
+  signal?.throwIfAborted();
+  if(request.expectedIdentity&&(identity.ownerId!==request.expectedIdentity.ownerId||identity.deviceKey!==request.expectedIdentity.deviceKey))
+    throw new Error("foff_operation_identity_changed");
   if(!isUuid4(identity.deviceKey))throw new Error("foff_conversion_persistent_device_required");
   // Existing enrolled profiles are immutable. Reuse only matching signer pins.
   // Do not change local passphrase or trust a new server pin silently.
@@ -64,6 +67,7 @@ export async function prepareConversionForm(
   // enrolment. Never substitute a previously unlocked Quality profile.
   const vault=current?null:await createLocalVault(identity,request.localPassphrase);
   const key=current?await unlockLocalVault(current.vaultRecord,request.localPassphrase):vault!.key;
+  signal?.throwIfAborted();
   const response=await postJson("/api/offline/production/conversion/prepare",{
     device_key:identity.deviceKey,assignment_id:request.assignmentId,form_code:request.formCode,
   },signal);
@@ -85,7 +89,7 @@ export async function prepareConversionForm(
   // Preserve the two original signed envelopes encrypted; they'll be required
   // for the later offline editor / original-author synchronization.
   // Reuse the audited VINTO PWA cache before claiming offline readiness.
-  await prepareQualityOfflineShell();
+  if(!request.shellAlreadyPrepared)await prepareQualityOfflineShell();
   const payload={
     workOrderId:verified.context.work_order_id,lineId:verified.context.line_id,
     articleCode:verified.context.article_code,assignmentStatus:"active",
@@ -98,11 +102,13 @@ export async function prepareConversionForm(
       captureAuthority:response.captureAuthority,
     },
   };
+  signal?.throwIfAborted();
   if(!current)await saveConversionOfflineProfile({
     id:identity.ownerId+":"+identity.deviceKey,...identity,
     displayName:session.user.display_name??"Operador",
     vaultRecord:vault!.record,preparationPin:prepPin,capturePin:capPin,
   });
+  signal?.throwIfAborted();
   const prepared=await saveProductionPreparation(identity,key,{
     id:verified.snapshotId,assignmentId:request.assignmentId,
     scopeSnapshotId:verified.snapshotId,sectorCode:"CONVERSION",

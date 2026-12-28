@@ -136,8 +136,8 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
         old=self.body(napkins,P113,"OMET_II",device,old_prep,old_values)
         self.assertEqual((await self.submit(old)).status,201)
         with contextlib.redirect_stdout(io.StringIO()):
-            apply(self.c,self.migrations)
-            apply(self.c,self.migrations)
+            apply(self.c,self.migrations[:41])
+            apply(self.c,self.migrations[:41])
         self.assertEqual([x for x in self.versions() if x[1]<5],old_versions)
         self.assertEqual([x[:2] for x in self.versions() if x[1]==5],[(P111,5),(P113,5)])
         # Already registered v4 retries still reconcile (no extra pallet).
@@ -299,3 +299,115 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(empty.json()["shifts"],[])
         self.assertEqual((await query("COPASA")).status,422)
         self.assertEqual(counts(),before)
+
+        # OFFOP-FIX-03: preserve all v5 versions and activate v6 only after
+        # the original release assertions above have passed.
+        v5_versions=self.versions()
+        with contextlib.redirect_stdout(io.StringIO()):
+            apply(self.c,self.migrations)
+            apply(self.c,self.migrations)
+        self.assertEqual([v for v in self.versions() if v[1]<6],v5_versions)
+        self.assertEqual([v[:2] for v in self.versions() if v[1]==6],[(P113,6)])
+        old_pending=self.body(napkins,P113,"OMET_II",v5["device_key"],fresh,values)
+        review=await self.submit(old_pending)
+        self.assertEqual(review.status,202,review.text)
+        self.assertEqual(review.json()["reason"],"form_version_changed")
+        new_device=str(uuid4())
+        v6_prep=await self.prepared(napkins,P113,new_device)
+        self.assertEqual(v6_prep["referencePackage"]["form_version"],6)
+        production=self.body(napkins,P113,"OMET_II",new_device,v6_prep,{"cantidad_jabas":2})
+        accepted=await self.submit(production)
+        self.assertEqual(accepted.status,201,accepted.text)
+        self.assertEqual((await self.submit(production)).status,200)
+        online={"capture_id":str(uuid4()),"form_code":P113,"assignment_id":napkins,
+                "device_key":str(uuid4()),"values":{"cantidad_jabas":1}}
+        registered=await self.online(online)
+        self.assertEqual(registered.status,201,registered.text)
+        self.assertEqual(registered.json()["capture"]["form"]["version_number"],6)
+        invalid={**online,"capture_id":str(uuid4()),"values":{"ingreso_um":"2"}}
+        self.assertEqual((await self.online(invalid)).status,422)
+        report=await query("OMET_II")
+        self.assertEqual(report.status,200,report.text)
+        p=report.json()["shifts"][0]["products"][0]
+        self.assertEqual((p["production"]["pallets"],p["production"]["jabas"]),(4,8))
+        self.assertEqual({m["code"]:Decimal(m["quantity"]) for m in p["materials"]},expected)
+        self.assertEqual(p["pending_materials"],[])
+
+        # OFFOP-FIX-02: inspect real published catalog after 0043 on the
+        # already migrated isolated database; no new production-like writes.
+        await self.assert_operation_catalog_parity()
+
+    async def assert_operation_catalog_parity(self):
+        from app.foff_bobinas_references import BOBINAS_CODES, bobinas_reference_bundle
+        from app.foff_rebobinado_references import REBOBINADO_CODES, rebobinado_reference_bundle
+        from app.foff_conversion_references import CONVERSION_CODES, _fields
+        from app.authz.policies import Operation, policy_for
+        from app.quality.offline_capture_scope import FORM_OPERATION
+
+        admitted = {"BOBINAS": BOBINAS_CODES, "REBOBINADO": REBOBINADO_CODES,
+                    "CONVERSION": CONVERSION_CODES}
+        self.assertEqual(set().union(*admitted.values()),
+                         policy_for(Operation.PRODUCTION_CAPTURE).admitted() |
+                         policy_for(Operation.BOBBIN_PRODUCTION).admitted())
+        for operation in (Operation.QUALITY_MACHINE_CAPTURE, Operation.QUALITY_BOBBIN_CAPTURE):
+            self.assertEqual({code for code, op in FORM_OPERATION.items() if op == operation.value},
+                             policy_for(operation).admitted())
+        password = secrets.token_urlsafe(24)
+        operator = create_user(self.c, username="offop.matrix", display_name="OFFOP matrix",
+                               profile_code="OPERACION", password=password, sectors=tuple(admitted))
+        login = await call("POST", "/api/auth/login",
+                           json_body={"username": operator.username, "password": password})
+        self.assertEqual(login.status, 200, login.text)
+        cookie = login.set_cookie_value()
+        online = "/api/production/machines"
+        offline = "/api/offline/production/offers"
+        catalog = await call("GET", online, cookie=cookie)
+        self.assertEqual(catalog.status, 200, catalog.text)
+
+        def entries(data):
+            return [(s["code"], m["code"], f) for s in data["sectors"] for m in s["machines"]
+                    for f in [*m["forms"], *(m.get("bobbin_forms") or [])]]
+
+        rows = entries(catalog.json())
+        self.assertEqual(len({(sector, machine) for sector, machine, _ in rows}), 18)
+        self.assertTrue(rows)
+        self.assertTrue(all(f.get("eligible") is False for _, _, f in rows))
+        empty = await call("GET", offline, cookie=cookie)
+        self.assertEqual(empty.status, 200, empty.text)
+        self.assertEqual(empty.json()["offers"], [])
+        self.assertNotIn("VINTO-P1-05", {f["code"] for _, _, f in rows})
+        for sector, machine, f in rows:
+            code = f["code"]
+            self.assertIn(code, admitted[sector])
+            grant_machine_form(self.c, user_id=operator.user_id, machine_code=machine, form_code=code,
+                               actor_id=self.users["DATA_BALTREK"][0].user_id)
+            machine_id = self.c.execute("SELECT id FROM vinto_master.machine WHERE code=%s", (machine,)).fetchone()[0]
+            version_id = capture_service.published_form_version(self.c, code, machine_id)
+            if sector == "CONVERSION":
+                definition = _fields(self.c, version_id)
+            else:
+                bundle = bobinas_reference_bundle if sector == "BOBINAS" else rebobinado_reference_bundle
+                definition = bundle(self.c, machine_id=machine_id, machine_code=machine,
+                                    article_code="OFFOP-MATRIX", form_code=code,
+                                    form_version=f["version_number"])["bundle"]["definition"]
+            self.assertEqual(definition["name"], f["name"])
+            self.assertEqual({(x["key"], x["label"], x["required"]) for x in definition["fields"]},
+                             set(self.c.execute(
+                                 "SELECT key,label,required FROM vinto_config.field_definition WHERE form_version_id=%s AND source='manual'",
+                                 (version_id,)).fetchall()))
+            self.assertEqual({(x["code"], x["label"]) for x in definition["groups"]},
+                             set(self.c.execute(
+                                 "SELECT code,label FROM vinto_config.field_group WHERE form_version_id=%s",
+                                 (version_id,)).fetchall()))
+        catalog = await call("GET", online, cookie=cookie)
+        actual = await call("GET", offline, cookie=cookie)
+        self.assertEqual(catalog.status, 200, catalog.text)
+        self.assertEqual(actual.status, 200, actual.text)
+        updated = entries(catalog.json())
+        self.assertTrue(all(f.get("eligible") is True for _, _, f in updated))
+        expected = {(sector, machine, f["code"], f["version_number"], f["name"]) for sector, machine, f in updated}
+        offers = actual.json()["offers"]
+        self.assertFalse(actual.json()["captureEnabled"])
+        self.assertEqual(len(offers), len(expected))
+        self.assertEqual({(o["sectorCode"], o["machineCode"], o["formCode"], o["formVersion"], o["formName"])
+                          for o in offers}, expected)
