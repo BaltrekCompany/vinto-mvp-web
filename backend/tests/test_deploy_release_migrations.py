@@ -287,16 +287,26 @@ class CheckAndMigrateTests(ReleaseMigrationCase):
 
     # ---- 10. application rollback without reverting the schema ----------------------------------------------------------------------------------------------------------------------
 
-    def test_an_older_release_is_not_activatable_on_a_newer_schema_but_the_rollback_path_never_asks_the_schema(self):
+    def test_an_older_release_is_refused_on_a_newer_schema_including_rollback(self):
         self.migrate_database_to(NEW_COUNT)
         older = self.run_phase("check-release", OLD_SHA, confirm=False)  # the deployed (older) release against the 0012 schema
         self.assertEqual(older.returncode, 1, older.stdout + older.stderr)
         self.assertIn("rollback.sh version", older.stderr)
         rollback = (SCRIPTS / "rollback.sh").read_text(encoding="utf-8")
         version_body = rollback[rollback.index("rollback_version() {"):rollback.index("rollback_postgres() {")]
-        for forbidden in ("migrate.py", "assert_schema_migrated", "migrate-release"):
-            self.assertNotIn(forbidden, version_body, "reverting the application must not touch or require the schema")
-        self.assertEqual(self.versions(), list(range(1, NEW_COUNT + 1)), "the schema was not reverted")
+        # RPROD-T02: rollback is also gated by the target's read-only schema check.
+        # Running migrations (forward or reverse) is still forbidden in application rollback.
+        target_check = 'assert_schema_migrated "$release_dir"'
+        self.assertIn(target_check, version_body)
+        self.assertLess(version_body.index(target_check), version_body.index('ln -sfn "$release_dir"'))
+        for forbidden in ("migrate.py", "migrate-release"):
+            self.assertNotIn(forbidden, version_body, "application rollback must not migrate the database")
+        refused = self.guard(f'"{self.app_dir}/releases/{OLD_SHA}"')
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        self.make_release(NEW_SHA, REAL)
+        compatible = self.guard(f'"{self.app_dir}/releases/{NEW_SHA}"')
+        self.assertEqual(compatible.returncode, 0, compatible.stdout + compatible.stderr)
+        self.assert_untouched(list(range(1, NEW_COUNT + 1)))
 
 
 class PreflightOrderTests(ReleaseMigrationCase):

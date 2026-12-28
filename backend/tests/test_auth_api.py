@@ -198,6 +198,8 @@ class LoginTests(ApiCase):
                 self.assertEqual(reply.json(), {"detail": "Credenciales inválidas"})
                 self.assertIsNone(reply.set_cookie())
                 self.assertIsNone(reply.header("retry-after"))
+                # Native VINTO login: a 401 must not open the browser's HTTP Basic prompt.
+                self.assertIsNone(reply.header("www-authenticate"))
                 self.assertEqual(reply.body, replies["wrong"].body)
                 self.assertEqual(sorted(k for k, _ in reply.headers), sorted(k for k, _ in replies["wrong"].headers))
 
@@ -271,6 +273,7 @@ class MeTests(ApiCase):
             with self.subTest(name):
                 reply = await call("GET", "/api/auth/me", cookie=cookie)
                 self.assertEqual((reply.status, reply.json()), (401, {"detail": "No autenticado"}))
+                self.assertIsNone(reply.header("www-authenticate"))
 
     async def test_me_does_not_extend_the_expiry(self):
         created, password = self.make_user()
