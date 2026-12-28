@@ -44,21 +44,25 @@ test("parseAuthResponse ignores unknown extra fields (forward compatible) withou
 test("GET /me: 200 -> authenticated, 401 -> anonymous, everything else -> unavailable (never 'logged out')", () => {
   assert.deepEqual(interpretSession(200, envelope()), { status: "authenticated", user: user() });
   assert.deepEqual(interpretSession(401, { detail: "No autenticado" }), { status: "anonymous" });
-  for (const status of [0, 400, 403, 404, 422, 500, 502, 503, 504]) {
+  for (const status of [0, 400, 403, 404, 422, 429, 500, 502, 503, 504]) {
     assert.deepEqual(interpretSession(status, { status: "error", database: "unavailable" }), { status: "unavailable" }, String(status));
   }
   assert.deepEqual(interpretSession(200, { user: { id: "x" } }), { status: "unavailable" }); // 200 with a broken body is not a session
   assert.deepEqual(interpretSession(200, null), { status: "unavailable" });
 });
 
-test("POST /login mapping: 200, 401, 422 and everything else", () => {
+test("POST /login mapping: 200, 401, 422, 429 and everything else", () => {
   assert.deepEqual(interpretLogin(200, envelope()), { status: "ok", user: user() });
   assert.deepEqual(interpretLogin(401, { detail: "Credenciales inválidas" }), { status: "invalid" });
   assert.deepEqual(interpretLogin(422, { detail: "Solicitud inválida" }), { status: "rejected" });
+  // Nginx may return HTML or a body that cannot be parsed as JSON.
+  assert.deepEqual(interpretLogin(429, null), { status: "rate_limited" });
+  assert.deepEqual(interpretLogin(429, { detail: "ignored" }), { status: "rate_limited" });
   for (const status of [500, 503, 0]) assert.deepEqual(interpretLogin(status, null), { status: "unavailable" });
   assert.deepEqual(interpretLogin(200, { nope: true }), { status: "unavailable" });
   assert.equal(LOGIN_MESSAGES.invalid, "Credenciales inválidas");
   assert.equal(LOGIN_MESSAGES.rejected, "Solicitud inválida");
+  assert.match(LOGIN_MESSAGES.rate_limited, /Demasiados intentos/);
   assert.equal(LOGIN_MESSAGES.unavailable, "No se pudo conectar con el servidor");
 });
 

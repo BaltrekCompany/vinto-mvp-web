@@ -11,6 +11,11 @@ on:
       - 'deploy/mvp/scripts/tests/test_d2_ops_gate.sh'
       - 'deploy/mvp/scripts/tests/test_healthcheck_fail_closed.sh'
       - 'docs/E2-D2-B2OPS-DESPLIEGUE-SEGURO.md'
+      - 'deploy/mvp/nginx/sec-login01-*.inc'
+      - 'deploy/mvp/scripts/tests/test_sec_login01_nginx.py'
+      - 'lib/vinto/auth.ts'
+      - 'scripts/auth.test.mjs'
+      - 'docs/VINTO-SEC-LOGIN-01.md'
       - '.github/workflows/e2d2-b2ops-gate.yml'
   workflow_dispatch:
 
@@ -83,3 +88,33 @@ jobs:
           python -B -m unittest discover -s tests -p 'test_e2d2b2b_recovery_gate.py' -v
           python -B -m unittest discover -s tests -p 'test_e2d2b2a_receipt_safety.py' -v
           python -B -m unittest discover -s tests -p 'test_sector_scope.py' -v
+
+  sec-login01:
+    name: SEC-LOGIN-01 isolated Nginx and frontend authentication
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Nginx from runner distribution if missing
+        run: |
+          if ! command -v nginx >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends nginx
+          fi
+          nginx -v
+      - name: Real isolated Nginx behavior (observe and enforce)
+        run: python3 -B deploy/mvp/scripts/tests/test_sec_login01_nginx.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+      - name: Frontend auth contracts
+        run: node --test scripts/auth.test.mjs
+      - name: Install pinned frontend and validate
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec tsc --noEmit
+          pnpm lint
+          pnpm build
