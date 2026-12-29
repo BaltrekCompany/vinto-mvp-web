@@ -165,7 +165,7 @@ function concat(parts: Uint8Array[]): Uint8Array {
     return result;
 }
 
-function zipStored(entries: ZipEntry[]): Uint8Array {
+export function zipStored(entries: ZipEntry[]): Uint8Array {
     const localParts: Uint8Array[] = [];
     const centralParts: Uint8Array[] = [];
     let localOffset = 0;
