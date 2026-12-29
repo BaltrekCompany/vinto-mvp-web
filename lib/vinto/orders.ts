@@ -227,6 +227,7 @@ export function parseLineDraft(input: { pv: string; code: string; qty: string; d
 // ---- contexto de captura -----------------------------------------------------------------------------------------------
 
 export type CaptureContext = {
+    formVersion?: number; // version published for the selected form, when supplied by sector execution
     assignmentId: string;
     workOrderId: string;
     otId: string; // número de OT real (OT-AAAA-NNNN)

@@ -6,6 +6,7 @@ active server-side device. It is not the receiver; sync must reauthorize every
 capture atomically and require a persisted ACK.
 """
 import re
+import hashlib
 import uuid
 from typing import Literal
 
@@ -40,7 +41,7 @@ class CapturePreparationRequest(BaseModel):
     form_code: Literal[
         "VINTO-P1-18","VINTO-P1-19","VINTO-P1-20","VINTO-P1-21",
         "VINTO-P1-22","VINTO-P1-24","VINTO-P1-25","VINTO-P1-26",
-        "VINTO-P1-27","VINTO-P1-28",
+        "VINTO-P1-27","VINTO-P1-28","VINTO-P1-32",
     ]
 
 
@@ -102,6 +103,9 @@ def prepare_capture_authority(
         raise HTTPException(status_code=422, detail="Contexto offline inválido")
 
     operation = Operation(FORM_OPERATION[body.form_code])
+    snapshot = str(uuid.uuid4())
+    p132_data = None
+    p132_ticket = None
     # The issued signature is only a short-lived CAPTURE credential; it
     # cannot sidestep effective auth, active grants, or published form versions.
     with connection.transaction():
@@ -125,6 +129,11 @@ def prepare_capture_authority(
                 raise HTTPException(status_code=403, detail="Bobina fuera de alcance")
         elif body.bobbin_id is not None:
             raise HTTPException(status_code=422, detail="Bobina no aplicable")
+        if body.form_code == "VINTO-P1-32":
+            from app.quality import p132_machine
+            p132_machine.grant(connection,user,machine)
+            p132_data = p132_machine.context_and_recipe(connection,user,machine)
+            p132_ticket = p132_machine.ticket(user,device_key,snapshot,decision,p132_data)
         entry = {
             "machine_code":machine,
             "form_code":body.form_code,
@@ -137,14 +146,15 @@ def prepare_capture_authority(
         signing_seed_hex=secret,
         subject_user_id=str(user.user_id),
         device_key=device_key,
-        form_scopes=[entry],
+        form_scopes=[entry], snapshot_id=snapshot,
     )
     return {
         "envelope": envelope,
         "context": {
             "scopeSnapshotId": envelope["payload"]["snapshot_id"],
             "formVersion": decision.effective_version,
-            "contextVersion": bobbin_digest or f"machine-form-v{decision.effective_version}",
+            "contextVersion": hashlib.sha256(p132_ticket.encode()).hexdigest() if p132_ticket else bobbin_digest or f"machine-form-v{decision.effective_version}",
             "bobbinContextDigest": bobbin_digest,
+            **({"p132": {**p132_data,"ticket":p132_ticket}} if p132_ticket else {}),
         },
     }

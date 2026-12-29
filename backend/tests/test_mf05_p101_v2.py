@@ -280,7 +280,7 @@ class ProductionImportScenarioTests(unittest.TestCase):
                                             WHERE f.code <> %s ORDER BY f.code""", (CODE,)).fetchall()
         dry = reference.dry_run(self.connection, self.mf05)
         self.assertEqual(dry.conflicts, [])
-        self.assertEqual(dry.counts["form_version"], {"create": 1, "present": 25})
+        self.assertEqual(dry.counts["form_version"], {"create": 1, "present": 26})
         self.assertEqual(dry.counts["field"]["create"], 84)
         self.assertEqual(dry.counts["form_version_machine"]["create"], 2)
         self.assertEqual(self.snapshot_v1(), before, "el dry-run no escribe")

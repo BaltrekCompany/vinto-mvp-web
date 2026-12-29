@@ -41,3 +41,7 @@ def validate_p111_recipe(connection, *, form_version_id, article_version_id, val
             raise CaptureValidationError(
                 f"_groups.bobinas[{number}].tipo_material: material ajeno a la receta del producto"
             )
+    if version[0] >= 5:
+        from app.conversion_material_units import validate_consumption_units
+        validate_consumption_units(connection, article_code=article[0], form_code="VINTO-P1-11", values=values)
+

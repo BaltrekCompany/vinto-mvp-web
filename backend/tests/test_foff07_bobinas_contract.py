@@ -53,3 +53,12 @@ def test_non_f3_remains_on_central_capture_service():
 
 def test_production_and_bobbin_operations_are_different():
     assert Operation.BOBBIN_PRODUCTION != Operation.PRODUCTION_CAPTURE
+
+def test_new_offline_forms_match_reference_allowlists():
+    from app.foff_bobinas_references import BOBINAS_CODES as bobinas_reference
+    from app.foff_rebobinado_preparation import REBOBINADO_CODES
+    from app.foff_rebobinado_references import REBOBINADO_CODES as rebobinado_reference
+    assert BOBINAS_CODES == bobinas_reference
+    assert REBOBINADO_CODES == rebobinado_reference
+    assert "VINTO-P1-06" in BOBINAS_CODES
+    assert "VINTO-P1-29" in REBOBINADO_CODES

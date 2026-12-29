@@ -183,6 +183,44 @@ def event(connection, report_id: UUID, event_type: str, actor_id: UUID, *, reaso
     )
 
 
+# PV visibility and export eligibility deliberately differ. Closed historical
+# orders are visible with zero eligible mothers, but never authorize a package.
+HISTORICAL_PVS_SQL = """
+SELECT DISTINCT wol.pv_reference, m.code AS machine_code
+FROM vinto_txn.work_order_line wol
+JOIN vinto_txn.work_order_version wov ON wov.id=wol.work_order_version_id
+JOIN vinto_txn.work_order wo ON wo.id=wov.work_order_id
+JOIN vinto_master.machine m ON m.id=wol.machine_id
+JOIN vinto_master.sector s ON s.id=m.sector_id
+LEFT JOIN LATERAL (
+  SELECT x.classification FROM vinto_txn.rewinding_export_work_order_classification x
+  WHERE x.work_order_id=wo.id ORDER BY x.sequence_no DESC LIMIT 1
+) cl ON true
+WHERE s.code=%s AND s.active AND m.active
+  AND wo.status IN ('published','in_progress','closed')
+  AND COALESCE(wo.qa_retired,false)=false
+  AND cl.classification IS DISTINCT FROM 'qa'
+  AND NULLIF(BTRIM(wol.pv_reference),'') IS NOT NULL
+ORDER BY wol.pv_reference,m.code
+"""
+
+
+def visible_historical_pvs(connection, user: Any) -> set[str]:
+    """Browse historical PVs under the same machine grant as export creation."""
+    decisions = {}
+    visible = set()
+    for row in rows(connection, HISTORICAL_PVS_SQL, (SECTOR_REBOBINADO,)):
+        code = row["machine_code"]
+        if code not in decisions:
+            decisions[code] = bool(authorize(
+                connection, user, Operation.REWINDING_EXPORT_CREATE,
+                code, P107_FORM_CODE, lock=False
+            ).allowed)
+        if decisions[code]:
+            visible.add(row["pv_reference"])
+    return visible
+
+
 def visible_mother_rows(connection, user: Any, *, pv_reference: str | None = None, article_id: UUID | None = None) -> list[dict[str, Any]]:
     candidates=rows(connection,SOURCE_MOTHERS_SQL, (SECTOR_REBOBINADO,))
     visible=[]

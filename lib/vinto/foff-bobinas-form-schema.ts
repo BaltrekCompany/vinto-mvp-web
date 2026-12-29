@@ -3,21 +3,24 @@
  * Unknown types, calculated fields, or malformed repeated groups fail closed.
  */
 export type BobinasField=Readonly<{
-  key:string;value_type:"text"|"textarea"|"decimal"|"integer"|"boolean"|"date"|"time";
+  key:string;label?:string;value_type:"text"|"textarea"|"decimal"|"integer"|"boolean"|"date"|"time";
   source:"manual";required:boolean;group_id:string|null;unit:string|null;
   display_order:number;options:readonly string[];
 }>;
 export type BobinasGroup=Readonly<{
-  id:string;code:string;repeatable:boolean;min_rows:number;max_rows:number|null;
+  id:string;code:string;label?:string;repeatable:boolean;min_rows:number;max_rows:number|null;
   display_order:number;
 }>;
-export type BobinasDefinition=Readonly<{fields:readonly BobinasField[];groups:readonly BobinasGroup[]}>;
+export type BobinasDefinition=Readonly<{name?:string;fields:readonly BobinasField[];groups:readonly BobinasGroup[]}>;
 const OBJECT=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==="object"&&!Array.isArray(v);
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const FIELD=/^[a-zA-Z][a-zA-Z0-9_]{0,79}$/;
+// Older signed reference packets have no presentation labels.
+const validLabel=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0&&v.length<=1000;
 const fail=():never=>{throw new Error("foff_bobinas_definition_unsupported");};
 export function parseBobinasDefinition(raw:unknown):BobinasDefinition{
   if(!OBJECT(raw))throw new Error("foff_bobinas_definition_unsupported");
+  if(raw.name!==undefined&&!validLabel(raw.name))fail();
   if(!Array.isArray(raw.fields)||!Array.isArray(raw.groups))throw new Error("foff_bobinas_definition_unsupported");
   if(raw.fields.length>300||raw.groups.length>30)throw new Error("foff_bobinas_definition_unsupported");
   const groups:BobinasGroup[]=raw.groups.map((value:unknown)=>{
@@ -29,7 +32,8 @@ export function parseBobinasDefinition(raw:unknown):BobinasDefinition{
        (value.max_rows!==null&&(!Number.isSafeInteger(value.max_rows)||
          Number(value.max_rows)<Number(value.min_rows)||Number(value.max_rows)>1000))||
        !Number.isSafeInteger(value.display_order))throw new Error("foff_bobinas_definition_unsupported");
-    return {id:value.id,code:value.code,repeatable:true,min_rows:value.min_rows as number,
+    if(value.label!==undefined&&!validLabel(value.label))fail();
+    return {id:value.id,code:value.code,...(validLabel(value.label)?{label:value.label}:{}),repeatable:true,min_rows:value.min_rows as number,
       max_rows:value.max_rows as number|null,display_order:value.display_order as number};
   });
   const ids=new Set(groups.map(x=>x.id));
@@ -42,14 +46,15 @@ export function parseBobinasDefinition(raw:unknown):BobinasDefinition{
        (value.unit!==null&&typeof value.unit!=="string")||
        !Number.isSafeInteger(value.display_order)||!Array.isArray(value.options)||
        value.options.some((v:unknown)=>typeof v!=="string")||value.options.length>1000)throw new Error("foff_bobinas_definition_unsupported");
-    return {key:value.key,value_type:value.value_type as BobinasField["value_type"],
+    if(value.label!==undefined&&!validLabel(value.label))fail();
+    return {key:value.key,...(validLabel(value.label)?{label:value.label}:{}),value_type:value.value_type as BobinasField["value_type"],
       source:"manual",required:value.required,group_id:value.group_id as string|null,
       unit:value.unit as string|null,display_order:value.display_order as number,
       options:value.options as string[]};
   });
   if(new Set(groups.map(x=>x.code)).size!==groups.length)throw new Error("foff_bobinas_definition_unsupported");
   if(new Set(fields.map(x=>[x.group_id??"",x.key].join(":"))).size!==fields.length)throw new Error("foff_bobinas_definition_unsupported");
-  return {fields:fields.sort((a,b)=>a.display_order-b.display_order),
+  return {...(validLabel(raw.name)?{name:raw.name}:{}),fields:fields.sort((a,b)=>a.display_order-b.display_order),
     groups:groups.sort((a,b)=>a.display_order-b.display_order)};
 }
 export function emptyBobinasValues(definition:BobinasDefinition):Record<string,unknown>{
@@ -67,7 +72,7 @@ export function normalizeBobinasValues(definition:BobinasDefinition,
   const fieldByGroup=new Map(definition.groups.map(g=>[g.id,definition.fields.filter(f=>f.group_id===g.id)]));
   const result:Record<string,unknown>={};
   const toValue=(field:BobinasField,raw:unknown)=>{
-    if(raw===null||raw===undefined||raw===""){
+    if(raw===null||raw===undefined||(typeof raw==="string"&&raw.trim()==="")){
       if(field.required)throw new Error("foff_bobinas_required:"+field.key);
       return undefined;
     }
@@ -78,7 +83,7 @@ export function normalizeBobinasValues(definition:BobinasDefinition,
        (recipeMaterialCodes.length===0||!recipeMaterialCodes.includes(value)))
       throw new Error("foff_bobinas_recipe_mismatch");
     if(field.value_type==="decimal"){
-      if(!/^-?[0-9]+(?:\.[0-9]+)?$/.test(value))throw new Error("foff_bobinas_definition_unsupported");
+      if(value.length>40||!/^-?[0-9]+(?:\.[0-9]+)?$/.test(value))throw new Error("foff_bobinas_definition_unsupported");
       return value;
     }
     if(field.value_type==="integer"){
@@ -90,7 +95,8 @@ export function normalizeBobinasValues(definition:BobinasDefinition,
       if(raw===false||value==="false")return false;
       fail();
     }
-    if(field.value_type==="date"&&!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new Error("foff_bobinas_definition_unsupported");
+    if(field.value_type==="date"&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value.startsWith("0000")||
+       Number.isNaN(Date.parse(value+"T00:00:00Z"))||new Date(value+"T00:00:00Z").toISOString().slice(0,10)!==value))throw new Error("foff_bobinas_definition_unsupported");
     if(field.value_type==="time"&&!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value))throw new Error("foff_bobinas_definition_unsupported");
     if(value.length>10000)throw new Error("foff_bobinas_definition_unsupported");
     return value;

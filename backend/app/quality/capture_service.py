@@ -31,6 +31,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from app import capture_service as cs
+from app.p111_recipe_policy import recipe_codes
 from app.bobbins.errors import BobbinNotFoundError
 from app.capture_errors import CaptureIdempotencyConflictError, CaptureNotFoundError, CaptureValidationError, FormNotAvailableError, UnsupportedFormDefinitionError, UnsupportedFormError, QualityBobbinFormAlreadySubmittedError
 from app.quality.mother_policy import allows_mother_form
@@ -39,9 +40,12 @@ from app.sectors import scoped_sector_codes
 
 REASON = "submit quality capture"
 QUALITY_AREA = "quality"
+P132_FORM = "VINTO-P1-32"
+P132_GROUP = "quimicos"
 
 # POLÍTICA (INT-01A): formularios CENTRALES de Calidad por Bobina permitidos por esta ruta. Los candidatos por Bobina se suman solo si ENABLED_BOBBIN_CANDIDATE_FORM_CODES los habilita.
 CENTRAL_BOBBIN_FORM_CODES: frozenset = frozenset({"VINTO-P1-19", "VINTO-P1-20"})
+CHEMICAL_BOBBIN_FORM_CODES: frozenset = frozenset({P132_FORM})
 # POLÍTICA: formularios candidatos por Bobina (sin homologar). Conocidos aquí; habilitados SOLO si figuran en ENABLED_… (vacío en producción).
 BOBBIN_CANDIDATE_FORM_CODES: frozenset = frozenset({"VINTO-P1-21", "VINTO-P1-24", "VINTO-P1-25", "VINTO-P1-28"})
 # CLOUD-DEP G.12-C4: los 4 candidatos por bobina habilitados EXCLUSIVAMENTE para QA interno sobre
@@ -145,16 +149,16 @@ _VIEW_SQL = """SELECT c.id, c.status, c.revision, c.captured_at, c.submitted_at,
 
 
 def _allowed(code) -> bool:
-    return isinstance(code, str) and (code in CENTRAL_BOBBIN_FORM_CODES or (code in BOBBIN_CANDIDATE_FORM_CODES and code in ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
+    return isinstance(code, str) and (code in CENTRAL_BOBBIN_FORM_CODES or code in CHEMICAL_BOBBIN_FORM_CODES or (code in BOBBIN_CANDIDATE_FORM_CODES and code in ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
 
 
 def _allowed_codes() -> list[str]:
     """Formularios que esta ruta admite hoy (política positiva). Todo lo demás: no se acepta, no se lee y no se lista."""
-    return sorted(CENTRAL_BOBBIN_FORM_CODES | (BOBBIN_CANDIDATE_FORM_CODES & ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
+    return sorted(CENTRAL_BOBBIN_FORM_CODES | CHEMICAL_BOBBIN_FORM_CODES | (BOBBIN_CANDIDATE_FORM_CODES & ENABLED_BOBBIN_CANDIDATE_FORM_CODES))
 
 
 def _to_view(connection, row) -> QualityCaptureView:
-    return QualityCaptureView(*row, values={k: cs._serialize(v) for k, v in cs._stored_values(connection, row[0]).items()})
+    return QualityCaptureView(*row, values=cs._serialize_values(cs._stored_values(connection, row[0])))
 
 
 def get_quality_capture(connection, capture_id, *, sectors) -> QualityCaptureView:
@@ -286,8 +290,62 @@ def _calculate(form_code, manual_fields, calculated_fields, clean) -> dict:
     return out
 
 
-def _prepare_values(connection, form_version_id, form_code, values):
+def _validate_p132(connection, clean, article_code, *, unit_aware=False):
+    """Validate catalog IDs and snapshots, and forbid duplicate rows."""
+    rows = clean.get(cs.GROUPS_KEY, {}).get(P132_GROUP, [])
+    if not rows:
+        raise CaptureValidationError("Se requiere al menos un quimico")
+    allowed = recipe_codes().get(article_code)
+    if not allowed:
+        raise CaptureValidationError("El producto de la OT no tiene receta configurada")
+    seen = set()
+    for row in rows:
+        try:
+            chemical_id = uuid.UUID(row["quimico_id"])
+        except (KeyError, TypeError, ValueError):
+            raise CaptureValidationError("Identificador de quimico invalido") from None
+        if chemical_id in seen:
+            raise CaptureValidationError("No se permite repetir el mismo quimico")
+        seen.add(chemical_id)
+        material = connection.execute(
+            """SELECT a.code, latest.description, u.code FROM vinto_master.article a
+               JOIN LATERAL (
+                   SELECT v.description, v.unit_id FROM vinto_master.article_version v
+                   WHERE v.article_id=a.id ORDER BY v.version_number DESC LIMIT 1
+               ) latest ON true
+               JOIN vinto_master.unit u ON u.id=latest.unit_id
+               WHERE a.id=%s AND a.active AND a.is_material""",
+            (chemical_id,),
+        ).fetchone()
+        if material is None or material[0] not in allowed or row.get("codigo_de_insumo") != material[0] or row.get("insumo_quimico") != material[1]:
+            raise CaptureValidationError("Material no incluido en la receta o datos del maestro desactualizados")
+        if unit_aware:
+            if row.get("unidad_medida") != material[2]:
+                raise CaptureValidationError("La UM del insumo no coincide con el maestro")
+            flow = row.get("caudal_ml_min")
+            if flow is not None and (flow < 0 or flow.as_tuple().exponent < -3):
+                raise CaptureValidationError("Caudal invalido")
+            quantity = row.get("consumo_turno_um")
+            if quantity is None or quantity < 0 or quantity.as_tuple().exponent < -3:
+                raise CaptureValidationError("Consumo turno UM invalido")
+        else:
+            for key in ("caudal_ml_min", "consumo_turno_kg"):
+                value = row.get(key)
+                if value is None or value < 0 or value.as_tuple().exponent < -3:
+                    raise CaptureValidationError(f"{key}: decimal invalido")
+
+
+
+def _prepare_values(connection, form_version_id, form_code, values, *, article_code=None):
     """Campos de la versión (manuales + calculados), valores manuales validados y valores calculados por el backend. Un valor calculado enviado por el cliente es un error 422."""
+    if form_code == P132_FORM:
+        fields = cs.load_fields(connection, form_version_id, allow_groups=True)
+        groups = cs.load_groups(connection, form_version_id)
+        if len(groups) != 1 or groups[0].code != P132_GROUP:
+            raise UnsupportedFormDefinitionError("P1-32 requiere exactamente el grupo quimicos")
+        clean = cs.validate_form_values(fields, groups, values)
+        _validate_p132(connection, clean, article_code, unit_aware=any(f.key == "consumo_turno_um" for f in fields))
+        return fields, fields, clean
     fields = cs.load_fields(connection, form_version_id, allow_calculated=True)
     manual = [f for f in fields if f.source == "manual"]
     calculated = [f for f in fields if f.source == "calculated"]
@@ -332,7 +390,22 @@ def _existing_matches(connection, existing, *, actor_id, bobbin_id, form_code, d
             or stored_form_code != form_code or stored_device_key != device_key):
         return False
     try:
-        incoming = _prepare_values(connection, form_version_id, form_code, values)[2]
+        product_code = None
+        if form_code == P132_FORM:
+            product = connection.execute(
+                """SELECT a.code FROM vinto_txn.capture c
+                   JOIN vinto_txn.assignment ass ON ass.id=c.assignment_id
+                   JOIN vinto_txn.work_order_line wol ON wol.id=ass.work_order_line_id
+                   JOIN vinto_master.article_version av ON av.id=wol.article_version_id
+                   JOIN vinto_master.article a ON a.id=av.article_id
+                   WHERE c.id=%s""", (capture_id,),
+            ).fetchone()
+            if product is None:
+                return False
+            product_code = product[0]
+        incoming = _prepare_values(
+            connection, form_version_id, form_code, values, article_code=product_code,
+        )[2]
     except (CaptureValidationError, UnsupportedFormDefinitionError):
         return False
     return incoming == cs._stored_values(connection, capture_id)
@@ -384,9 +457,54 @@ def submit_quality_capture(connection, *, actor_id, bobbin_id, capture_id, form_
         form_version_id = (_published_mother_form_version(connection, form_code, context.machine_id)
                            if context.is_mother else
                            cs.published_form_version(connection, form_code, context.machine_id, area=QUALITY_AREA))
-        fields, manual, clean = _prepare_values(connection, form_version_id, form_code, values)  # manuales sin grupo + calculados por el backend (MF-07); automáticos y grupos -> UNSUPPORTED_FORM_DEFINITION
+        article_code = None
+        if form_code == P132_FORM:
+            product = connection.execute(
+                """SELECT a.code FROM vinto_txn.assignment ass
+                   JOIN vinto_txn.work_order_line line ON line.id=ass.work_order_line_id
+                   JOIN vinto_master.article_version av ON av.id=line.article_version_id
+                   JOIN vinto_master.article a ON a.id=av.article_id
+                   WHERE ass.id=%s""", (context.assignment_id,),
+            ).fetchone()
+            if product is None:
+                raise CaptureValidationError("El producto historico de la OT no esta disponible")
+            article_code = product[0]
+        fields, manual, clean = _prepare_values(connection, form_version_id, form_code, values, article_code=article_code)
         _check_declared_bobbin(connection, form_code, bobbin_id, clean, manual)
         _check_minimums(form_code, clean)
+
+        # P1-32 consumption is a TOTAL for the machine, product and operational
+        # shift/date, not an additive per-bobbin consumption. The original bobbin
+        # is retained solely as the historical OT/context evidence.
+        # Serialize across DIFFERENT bobbins and capture IDs using a common lock.
+        if form_code == P132_FORM:
+            cs._lock(connection, f"vinto-p132-turn-once:{context.machine_id}:{context.operating_date}:{context.shift_schedule_id}:{article_code}")
+            previous = connection.execute(
+                """SELECT previous.id
+                   FROM vinto_txn.capture previous
+                   JOIN vinto_config.form_version previous_version
+                     ON previous_version.id=previous.form_version_id
+                   JOIN vinto_config.form previous_form ON previous_form.id=previous_version.form_id
+                   JOIN vinto_txn.assignment previous_assignment
+                     ON previous_assignment.id=previous.assignment_id
+                   JOIN vinto_txn.work_order_line previous_line
+                     ON previous_line.id=previous_assignment.work_order_line_id
+                   JOIN vinto_master.article_version previous_article_version
+                     ON previous_article_version.id=previous_line.article_version_id
+                   JOIN vinto_master.article previous_article
+                     ON previous_article.id=previous_article_version.article_id
+                   WHERE previous_form.code=%s AND previous_version.area='quality'
+                     AND previous.machine_id=%s AND previous.operating_date=%s
+                     AND previous.shift_schedule_id=%s AND previous_article.code=%s
+                     AND previous.status IN ('submitted','closed')
+                   LIMIT 1""",
+                (P132_FORM, context.machine_id, context.operating_date,
+                 context.shift_schedule_id, article_code),
+            ).fetchone()
+            if previous is not None:
+                raise CaptureValidationError(
+                    "El consumo del turno para este producto ya fue registrado en otra bobina"
+                )
 
         # Operational rule: a physical bobbin has only ONE submitted capture
         # per Quality form, regardless of the author, device or online/offline
@@ -409,6 +527,10 @@ def submit_quality_capture(connection, *, actor_id, bobbin_id, capture_id, form_
 
 
         _insert_capture(connection, capture_id=capture_id, form_version_id=form_version_id, context=context, device_id=device_id)
-        cs._insert_details(connection, capture_id, form_version_id, fields, clean)
+        if form_code == P132_FORM:
+            cs._insert_details(connection, capture_id, form_version_id, [f for f in fields if f.group_id is None], clean)
+            cs._insert_groups(connection, capture_id, form_version_id, fields, cs.load_groups(connection, form_version_id), clean[cs.GROUPS_KEY])
+        else:
+            cs._insert_details(connection, capture_id, form_version_id, fields, clean)
         connection.execute("UPDATE vinto_txn.capture SET status = 'submitted', submitted_at = clock_timestamp() WHERE id = %s", (capture_id,))
     return QualityCaptureResult(get_quality_capture(connection, capture_id, sectors=sectors), created=True, already_submitted=False)

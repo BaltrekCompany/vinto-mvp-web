@@ -56,7 +56,7 @@ test("P1-05 mantiene el bundle histórico y deja de ofrecerse como pantalla de c
   const old = json("backend/seed_data/forms/VINTO-P1-05.json");
   assert.equal(old.version_number, 2);
   assert.ok(manifest.scope.forms.includes("VINTO-P1-05"), "histórico preservado");
-  assert.equal(manifest.counts.form_fields, 567);
+  assert.equal(manifest.counts.form_fields, 573);
   assert.equal(manifest.counts.form_options, 38);
   const policy = readFileSync(join(root, "backend/app/mp3_inspection_policy.py"), "utf8");
   assert.match(policy, /RETIRED_CAPTURE_FORMS = frozenset\(\{"VINTO-P1-05"\}\)/);

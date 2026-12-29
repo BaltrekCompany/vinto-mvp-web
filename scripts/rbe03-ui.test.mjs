@@ -252,7 +252,7 @@ test("la interfaz autorizada muestra carga del servidor y no rellena opciones co
     scope: "user:" + UUID.operator, canCreate: true, canReadOwn: true, onSessionLost: noop,
   }));
   assert.ok(html.includes("Reporte de Bobinas Refiladas para Exportación"));
-  assert.ok(html.includes("Consultando PV con crías elegibles"));
+  assert.ok(html.includes("Consultando PV históricos autorizados"));
   assert.ok(html.includes("Consultando borradores"));
   assert.ok(html.includes("Fecha (automática)"));
   assert.ok(html.includes("Se asigna al generar el reporte"));

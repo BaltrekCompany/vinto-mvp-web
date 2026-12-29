@@ -131,7 +131,23 @@ def send_offline_capture(
         raise HTTPException(status_code=403, detail="Permiso o versión de formulario no vigente")
     request_id = str(uuid.uuid4())
     gate = gate_for(user, "enforce", request_id, op)
-    if bobbin_id is None:
+    if body.form_code == "VINTO-P1-32":
+        from app.quality import p132_machine
+        if set(values) != {"p132_ticket","p132_values"} or not all(isinstance(v,str) for v in values.values()):
+            raise HTTPException(422,"Mediciones P1-32 inválidas")
+        signed=p132_machine.read_ticket(values["p132_ticket"],user=user,device=body.device_key,
+            snapshot=body.scope_snapshot_id,machine=body.machine_code,version=body.form_version,
+            context_version=body.context_version)
+        try:
+            measurements=json.loads(values["p132_values"])
+        except ValueError as exc:
+            raise HTTPException(422,"Mediciones P1-32 inválidas") from exc
+        outcome=p132_machine.submit(connection,user,body.machine_code,capture_id=body.capture_id,
+            assignment_id=signed["context"]["assignment_id"],device_key=body.device_key,
+            values=p132_machine.offline_values(signed,measurements),signed=signed)
+        from types import SimpleNamespace
+        result=SimpleNamespace(created=outcome["created"])
+    elif bobbin_id is None:
         result = machine_capture_service.submit_machine_capture(
             connection, actor_id=user.user_id, machine_code=body.machine_code,
             capture_id=str(body.capture_id), form_code=body.form_code,

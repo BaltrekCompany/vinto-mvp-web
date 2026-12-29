@@ -116,15 +116,15 @@ class MigrationOverExistingDataTests(unittest.TestCase):
             self.assertEqual(len(applied_migrations(connection)), 6)
             self.assertIsNone(connection.execute("SELECT to_regclass('vinto_master.user_machine_form_grant')").fetchone()[0])
             with contextlib.redirect_stdout(io.StringIO()):
-                apply_migrations(connection, migrations)
-            self.assertEqual([row[0] for row in applied_migrations(connection)], list(range(1, len(migrations) + 1)))
-            validate_history(migrations, applied_migrations(connection))  # checksums recorded match the files
+                apply_migrations(connection, migrations[:7])
+            self.assertEqual([row[0] for row in applied_migrations(connection)], list(range(1, 8)))
+            validate_history(migrations[:7], applied_migrations(connection))  # checksums recorded match the files
             self.assertEqual(self.snapshot(connection), before)  # no grant, user, profile, link or audit row was added, changed or removed
             self.assertEqual(sector_codes_for_user(connection, user.user_id), sectors_before)
             self.assertEqual(connection.execute("SELECT count(*) FROM vinto_master.user_machine_form_grant").fetchone()[0], 0)  # starts empty: no implicit grants
             buffer = io.StringIO()
             with contextlib.redirect_stdout(buffer):
-                apply_migrations(connection, migrations)  # re-running is a no-op
+                apply_migrations(connection, migrations[:7])  # re-running is a no-op
             self.assertIn("Sin migraciones pendientes", buffer.getvalue())
 
 

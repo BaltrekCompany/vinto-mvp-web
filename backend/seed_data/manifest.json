@@ -34,7 +34,8 @@
       "VINTO-P1-16",
       "VINTO-P1-11",
       "VINTO-P1-29",
-      "VINTO-MP3-01"
+      "VINTO-MP3-01",
+      "VINTO-P1-32"
     ]
   },
   "generated_from": [
@@ -317,6 +318,11 @@
       "bytes": 2210
     },
     {
+      "path": "forms/VINTO-P1-32.json",
+      "sha256": "c94fd0a860ba86184a973e2bfecb920b33f75dcb92de908e7ca616a571d990a5",
+      "bytes": 2031
+    },
+    {
       "path": "machines.json",
       "sha256": "8fe12f75b98af43cbabe4500f46d900aee6520d817ecb73d0f1267f155cd58d5",
       "bytes": 1679
@@ -366,10 +372,10 @@
     "workflows": 2,
     "shifts": 4,
     "shift_schedules": 7,
-    "forms": 26,
-    "form_fields": 567,
+    "forms": 27,
+    "form_fields": 573,
     "form_options": 38,
-    "form_groups": 3
+    "form_groups": 4
   },
   "authority_rules": {
     "article_description_and_unit": "PRODUCTS_BY_MACHINE",

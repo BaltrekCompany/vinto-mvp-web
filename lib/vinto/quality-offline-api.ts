@@ -1,3 +1,4 @@
+import type { P132Prepared } from "./p132-machine";
 /** HTTPS/session-only offline preparation. No browser-side grant generation. */
 import {apiBaseUrl} from "./api";
 import type {CaptureScopeEnvelope} from "./offline-operational-capture-scope-verify";
@@ -38,7 +39,7 @@ export type QualityOfflineAuthorityResponse=Readonly<{
  envelope:CaptureScopeEnvelope;
  context:Readonly<{
   formVersion:number;scopeSnapshotId:string;contextVersion:string;
-  bobbinContextDigest:string|null;
+  bobbinContextDigest:string|null; p132?:P132Prepared;
  }>;
  /** HTTPS Date header, sampled when the authorization was received. */
  serverReceivedAtMs:number;
@@ -64,7 +65,7 @@ type AvailableForm=Readonly<{code:string;name:string;version_number:number;eligi
 type Machine=Readonly<{code:string;name:string;forms:AvailableForm[];bobbin_forms?:AvailableForm[]}>;
 export type OfflineFormOffer=Readonly<{formCode:string;formVersion:number;machineCode:string;
  machineName:string;name:string;kind:"machine"|"bobbin"}>;
-const MACHINE_CODES=new Set(["VINTO-P1-18","VINTO-P1-22","VINTO-P1-26","VINTO-P1-27"]);
+const MACHINE_CODES=new Set(["VINTO-P1-18","VINTO-P1-22","VINTO-P1-26","VINTO-P1-27","VINTO-P1-32"]);
 const BOBBIN_CODES=new Set(["VINTO-P1-19","VINTO-P1-20","VINTO-P1-21","VINTO-P1-24","VINTO-P1-25","VINTO-P1-28"]);
 export async function listQualityOfflineOffers():Promise<OfflineFormOffer[]>{
  const [m,b]=await Promise.all([
@@ -85,7 +86,7 @@ export async function listQualityOfflineOffers():Promise<OfflineFormOffer[]>{
      if(!(kind==="machine"?MACHINE_CODES:BOBBIN_CODES).has(item.code))continue;
      if(!out.some(o=>o.machineCode===machine.code&&o.formCode===item.code))
       out.push({formCode:item.code,formVersion:item.version_number,
-       machineCode:machine.code,machineName:machine.name,name:item.name,kind});
+       machineCode:machine.code,machineName:machine.name,name:item.code==="VINTO-P1-32"?"Consumo de químicos":item.name,kind});
     }
    }
   }

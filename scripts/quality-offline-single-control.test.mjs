@@ -43,6 +43,8 @@ test("workspace reads atomic pending and queue, removes duplicated new-bobbin ac
  assert.match(ui,/Pendiente de sincronización/);
  assert.match(ui,/!current\.bobbin&&/);
  assert.match(ui,/if\(reuse\.bobbin\)/);
+ assert.match(ui,/if\(reuse\.p132\)/);
+ assert.match(ui,/!current\.bobbin&&!active\.data\.p132&&/);
  assert.match(ui,/setActiveId\(matched\.item\.id\)/);
  assert.match(ui,/createOperationalSyncRuntime/);
 });

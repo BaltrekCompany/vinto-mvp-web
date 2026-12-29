@@ -69,7 +69,7 @@
 #   (ACTUALIZACIÓN de un release nuevo sobre un esquema ya instalado, MF-13-03B PR-C: ANTES de 'activate')
 #   bash deploy.sh check-release <sha>                                  (solo lectura: ¿basta el esquema para ese release?)
 #   CONFIRM=yes AUTHORIZED_COMMIT=<sha> bash deploy.sh migrate-release <sha>  (aplica lo que falte; no activa nada)
-#   CONFIRM=yes bash deploy.sh activate <sha>
+#   CONFIRM=yes bash deploy.sh activate <sha> [recovery-sha]
 #   CONFIRM=yes TVC_BACKUP_CONFIRMED=yes bash deploy.sh postgres-up
 #   CONFIRM=yes bash deploy.sh postgres-bootstrap-db
 #   CONFIRM=yes bash deploy.sh postgres-roles
@@ -627,8 +627,16 @@ phase_validate_compose() {
 phase_activate() {
   require_confirm
   assert_can_read_mvp_private_paths
-  local commit="${1:?Uso: deploy.sh activate <commit-sha>}"
+  local commit="${1:?Uso: deploy.sh activate <commit-sha> [recovery-sha]}"
+  local recovery_commit="${2:-}"
   require_full_sha "$commit"
+  if [ -n "$recovery_commit" ]; then
+    require_full_sha "$recovery_commit"
+    if [ "$recovery_commit" = "$commit" ]; then
+      echo "FALLA: recuperación debe ser un SHA distinto del candidato." >&2
+      exit 1
+    fi
+  fi
   # CLOUD-DEP-02B.2-G.12-B4-P3-H2: candado exclusivo compartido con "rollback.sh version" lo más
   # cerca posible del principio de la fase, ANTES de cualquier lectura/escritura sobre 'current'
   # -- impide que una activación y una reversión concurrentes (o dos activaciones concurrentes)
@@ -675,10 +683,36 @@ phase_activate() {
     exit 1
   fi
 
+  # RPROD-T02: an installed prior release is not necessarily compatible
+  # after an additive migration. Explicit recovery replaces the old path,
+  # never inferred from a previously saved pointer. Validate BEFORE switching.
   local previous_target=""
   if mvp_test -e "$APP_DIR/current"; then
     previous_target="$(mvp_readlink_f "$APP_DIR/current")"
-    mvp_readlink_f "$APP_DIR/current" | sudo -u "$SERVICE_USER" tee "$APP_DIR/.previous-release-path" >/dev/null
+  fi
+  if [ -n "$recovery_commit" ]; then
+    previous_target="$APP_DIR/releases/$recovery_commit"
+  fi
+  if [ -n "$previous_target" ]; then
+    local recovery_basename="${previous_target##*/}"
+    if [[ ! "$recovery_basename" =~ ^[0-9a-f]{40}$ ]] ||
+       [ "$previous_target" != "$APP_DIR/releases/$recovery_basename" ] ||
+       ! mvp_test -x "$previous_target/backend/.venv/bin/uvicorn" ||
+       ! mvp_test -f "$previous_target/dist/standalone/server.js"; then
+      echo "FALLA: recuperación incompleta o fuera del árbol de releases. current intacto." >&2
+      exit 1
+    fi
+    if [ "$units_installed" -eq 1 ]; then
+      if ! (assert_schema_migrated "$previous_target"); then
+        echo "FALLA: recuperación incompatible con el esquema vigente. Indicar un recovery-sha compatible; current intacto." >&2
+        exit 1
+      fi
+      if ! d2_ops_gate rollback "$previous_target"; then
+        echo "FALLA D2: recuperación no autorizada; current intacto." >&2
+        exit 1
+      fi
+    fi
+    printf '%s\n' "$previous_target" | sudo -u "$SERVICE_USER" tee "$APP_DIR/.previous-release-path" >/dev/null
   fi
 
   # CLOUD-DEP-02B.2-G.12-B4-P3-H1-R1: la ventana protegida por el trap se amplía a TODA la fase
@@ -761,7 +795,14 @@ phase_activate() {
   cat "$hc_log" >&2
   rm -f "$hc_log"
   if [ -n "$previous_target" ] && mvp_test -d "$previous_target"; then
-    echo "Revirtiendo 'current' automáticamente a la versión anterior ($previous_target)..." >&2
+    # Repeat the schema check at the actual point of recovery. On failure
+    # NEVER start a backend whose migration inventory differs from live DB.
+    if ! (assert_schema_migrated "$previous_target"); then
+      trap - INT TERM
+      echo "FALLA: recuperación automática bloqueada por esquema incompatible; current queda en $commit. Intervención manual requerida." >&2
+      exit 1
+    fi
+    echo "Revirtiendo 'current' automáticamente a la recuperación compatible ($previous_target)..." >&2
     # A new D2 handoff may have appeared during restart/healthcheck. Do NOT
     # auto-downgrade to an older backend unless the live DB is still clear.
     # On NO-GO leave the new current unchanged and fail for manual recovery.
@@ -1207,7 +1248,7 @@ case "${1:-}" in
   install-frontend-artifact) phase_install_frontend_artifact "${2:-}" "${3:-}" "${4:-}" ;;
   install-node-runtime) phase_install_node_runtime "${2:-}" "${3:-}" ;;
   validate-compose) phase_validate_compose ;;
-  activate) phase_activate "${2:-}" ;;
+  activate) phase_activate "${2:-}" "${3:-}" ;;
   postgres-up) phase_postgres_up ;;
   postgres-bootstrap-db) phase_postgres_bootstrap_db ;;
   postgres-roles) phase_postgres_roles ;;
@@ -1221,7 +1262,7 @@ case "${1:-}" in
   d2-gate) phase_d2_gate "${2:-}" ;;
   healthcheck) phase_healthcheck ;;
   *)
-    echo "Uso: deploy.sh {preflight|preflight-build-deps|preflight-startup|user-and-dirs|checkout <sha>|link-backend-env <sha>|python-venv <sha>|install-frontend-artifact <sha> <tar.gz> <manifiesto>|install-node-runtime <version> <tarball>|validate-compose|activate <sha>|postgres-up|postgres-bootstrap-db|postgres-roles|migrate|check-release <sha>|migrate-release <sha>|postgres-grants|import-reference|import-reference-apply|systemd-install|d2-gate <enable|disable|rollback>|healthcheck}" >&2
+    echo "Uso: deploy.sh {preflight|preflight-build-deps|preflight-startup|user-and-dirs|checkout <sha>|link-backend-env <sha>|python-venv <sha>|install-frontend-artifact <sha> <tar.gz> <manifiesto>|install-node-runtime <version> <tarball>|validate-compose|activate <sha> [recovery-sha]|postgres-up|postgres-bootstrap-db|postgres-roles|migrate|check-release <sha>|migrate-release <sha>|postgres-grants|import-reference|import-reference-apply|systemd-install|d2-gate <enable|disable|rollback>|healthcheck}" >&2
     exit 1
     ;;
 esac

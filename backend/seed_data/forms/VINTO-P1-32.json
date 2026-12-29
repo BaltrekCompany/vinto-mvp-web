@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "legacy_key": "form_32_consumo_de_quimicos_calidad",
+  "code": "VINTO-P1-32",
+  "legacy_number": 32,
+  "name": "Consumo de químicos por bobina (Calidad)",
+  "area": "quality",
+  "workflow": "quality-release",
+  "version_number": 1,
+  "machines": [
+    "MP1",
+    "MP3"
+  ],
+  "groups": [
+    {
+      "code": "quimicos",
+      "label": "Químicos utilizados",
+      "display_order": 1,
+      "repeatable": true,
+      "min_rows": 1,
+      "max_rows": 20,
+      "fields": [
+        {
+          "key": "quimico_id",
+          "label": "Identificador del químico",
+          "value_type": "text",
+          "source": "manual",
+          "required": true,
+          "unit": null,
+          "display_order": 1
+        },
+        {
+          "key": "codigo_de_insumo",
+          "label": "Código",
+          "value_type": "text",
+          "source": "manual",
+          "required": true,
+          "unit": null,
+          "display_order": 2
+        },
+        {
+          "key": "insumo_quimico",
+          "label": "Químico / insumo",
+          "value_type": "text",
+          "source": "manual",
+          "required": true,
+          "unit": null,
+          "display_order": 3
+        },
+        {
+          "key": "caudal_ml_min",
+          "label": "Caudal (ml/min)",
+          "value_type": "decimal",
+          "source": "manual",
+          "required": true,
+          "unit": null,
+          "display_order": 4
+        },
+        {
+          "key": "consumo_turno_kg",
+          "label": "Consumo turno (kg)",
+          "value_type": "decimal",
+          "source": "manual",
+          "required": true,
+          "unit": null,
+          "display_order": 5
+        }
+      ]
+    }
+  ],
+  "fields": [
+    {
+      "key": "observaciones",
+      "label": "Observaciones",
+      "value_type": "textarea",
+      "source": "manual",
+      "required": false,
+      "unit": null,
+      "display_order": 1
+    }
+  ],
+  "definition_checksum": "591b75e40f470675c889a795863c9c95f5587e5064338f8b1472a6e57469d361"
+}

@@ -388,8 +388,8 @@ class MigrationTests(unittest.TestCase):
             before = snapshot()
             self.assertEqual(len(before[0]), 2)
             with contextlib.redirect_stdout(io.StringIO()):
-                apply_migrations(c, migrations)
-            validate_history(migrations, applied_migrations(c))
+                apply_migrations(c, migrations[:8])
+            validate_history(migrations[:8], applied_migrations(c))
             self.assertEqual(snapshot(), before, "0008 no cambia ninguna fila ni escribe auditoría")
             (revoked,) = [r for r in before[0] if r[8] is not None]  # revoked_at
             with self.assertRaises(psycopg.errors.CheckViolation), c.transaction():

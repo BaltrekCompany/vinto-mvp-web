@@ -1,11 +1,12 @@
 import { requestJson, type ApiResult } from "@/lib/vinto/central-http";
-import { candidateViewer, humidityViewer, parseQualityBobbinHistory, physicalViewer, qualityHistoryLoad, type ExpectedBobbin, type HistoryViewers, type QualityHistoryLoad } from "@/lib/vinto/quality-history";
+import { candidateViewer, chemicalViewer, humidityViewer, parseQualityBobbinHistory, physicalViewer, qualityHistoryLoad, type ExpectedBobbin, type HistoryViewers, type QualityHistoryLoad } from "@/lib/vinto/quality-history";
 import { Q19_FORM_CODE, parseQualityCapture } from "@/lib/vinto/quality-captures";
 import { Q20_FORM_CODE, parsePhysicalCapture } from "@/lib/vinto/quality-physical";
 import { P1_21_CODE, P121 } from "@/lib/vinto/p1-21";
 import { P1_24_CODE, P124 } from "@/lib/vinto/p1-24";
 import { P1_25_CODE, P125 } from "@/lib/vinto/p1-25";
 import { P1_28_CODE, P128 } from "@/lib/vinto/p1-28";
+import { P132_CODE, parseChemicalCapture } from "@/lib/vinto/p1-32-history";
 
 // Historial de controles de Calidad de una Bobina: SOLO GET /api/quality/bobbins/{id}/captures. Cookie HttpOnly vía requestJson (credentials
 // "include"); sin tokens, sin almacenamiento local. P1-19 y P1-20 pasan por SUS parsers estrictos (Q2 y Q3.2-B); P1-21/P1-24/P1-25/P1-28
@@ -16,6 +17,7 @@ const VIEWERS: HistoryViewers = {
     [Q19_FORM_CODE]: humidityViewer(parseQualityCapture), [Q20_FORM_CODE]: physicalViewer(parsePhysicalCapture),
     [P1_21_CODE]: candidateViewer(P121.parseCapture), [P1_24_CODE]: candidateViewer(P124.parseCapture),
     [P1_25_CODE]: candidateViewer(P125.parseCapture), [P1_28_CODE]: candidateViewer(P128.parseCapture),
+    [P132_CODE]: chemicalViewer(parseChemicalCapture),
 };
 
 // Cancelación del llamador (cambio de Bobina, Volver, cierre de sesión) + tiempo máximo. Un AbortError se propaga y useResource lo ignora.

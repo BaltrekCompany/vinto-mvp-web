@@ -392,9 +392,9 @@ export function RewindingExportWorkspace({ scope, canCreate, canReadOwn, onSessi
                                         <option value="">Seleccionar PV…</option>
                                         {pvs.view.status === "ready" ? pvs.view.data.map(item => <option key={item.pv_reference} value={item.pv_reference}>{item.pv_reference} · {item.eligible_mothers} madres elegibles</option>) : null}
                                     </select>
-                                    {pvs.view.status === "loading" ? <p className="mt-1 text-xs text-slate-600" role="status">Consultando PV con crías elegibles…</p> : null}
+                                    {pvs.view.status === "loading" ? <p className="mt-1 text-xs text-slate-600" role="status">Consultando PV históricos autorizados…</p> : null}
                                     {pvs.view.status === "error" ? <p className="mt-1 text-xs text-red-700">{pvs.view.kind === "forbidden" ? "Acceso no permitido." : failureMessage(pvs.view.kind)}</p> : null}
-                                    {pvs.view.status === "ready" && pvs.view.data.length === 0 ? <p className="mt-1 text-xs text-slate-600">No hay PV con madres que tengan crías elegibles.</p> : null}
+                                    {pvs.view.status === "ready" && pvs.view.data.length === 0 ? <p className="mt-1 text-xs text-slate-600">No hay PV históricos disponibles con tus permisos.</p> : null}
                                 </div>
                                 <div>
                                     <Label htmlFor="rbe-product">Producto *</Label>
@@ -407,7 +407,7 @@ export function RewindingExportWorkspace({ scope, canCreate, canReadOwn, onSessi
                                     </select>
                                     {products.view.status === "loading" ? <p className="mt-1 text-xs text-slate-600">Consultando productos del PV…</p> : null}
                                     {products.view.status === "error" ? <p className="mt-1 text-xs text-red-700">{products.view.kind === "forbidden" ? "Acceso no permitido." : failureMessage(products.view.kind)}</p> : null}
-                                    {products.view.status === "ready" && products.view.data.length === 0 ? <p className="mt-1 text-xs text-slate-600">Este PV no tiene productos con crías elegibles.</p> : null}
+                                    {products.view.status === "ready" && products.view.data.length === 0 ? <p className="mt-1 text-xs text-slate-600">Este PV no tiene crías elegibles para exportación. Verifica la liberación de Calidad, la clasificación de la OT y las reservas existentes.</p> : null}
                                 </div>
                                 <div>
                                     <Label htmlFor="rbe-mother">Bobina madre *</Label>

@@ -46,6 +46,35 @@ STATE = {}
 
 def setUpModule():
     STATE["template"] = build_reference_template("vinto_d2c1_tpl")
+    # Migration 0038 skips an empty schema. Once the reference bundle is installed,
+    # materialize the approved official catalogue in this isolated P1-32 template.
+    from app.ephemeral_db import connect
+    with connect(STATE["template"]) as connection:
+        # The disposable PG17 template imports reference data after schema
+        # migrations. Materialize both additive masters AFTER that import, as
+        # the production-like migration test does. Never run against the VPS.
+        for filename in ("0038_p132_official_chemical_master.sql",
+                         "0039_p132_recipe_units_v2.sql",
+                         "0040_p132_recipe_material_master.sql"):
+            migration = BACKEND / "migrations" / filename
+            connection.execute(migration.read_text(encoding="utf-8"), prepare=False)
+        assert connection.execute("SELECT count(*) FROM vinto_master.article a "
+            "JOIN vinto_master.article_version v ON v.article_id=a.id "
+            "JOIN vinto_master.material_class cls ON cls.id=v.material_class_id "
+            "WHERE cls.code='QUIMICOS'").fetchone()[0] == 51
+        from app.p111_recipe_policy import recipe_codes
+        required = {code for codes in recipe_codes().values() for code in codes}
+        found = {row[0] for row in connection.execute(
+            "SELECT code FROM vinto_master.article WHERE active AND is_material AND code=ANY(%s)",
+            (list(required),)).fetchall()}
+        assert required <= found, "P1-32 test fixture incomplete after 0038/0040"
+        published = connection.execute(
+            """SELECT fv.version_number FROM vinto_config.form_version fv
+               JOIN vinto_config.form f ON f.id=fv.form_id
+               WHERE f.code='VINTO-P1-32' AND fv.status='published'
+               ORDER BY fv.version_number DESC LIMIT 1"""
+        ).fetchone()
+        assert published == (2,), "P1-32 fixture must publish v2 before UM capture tests"
     f3.STATE["template"] = STATE["template"]
 
 
@@ -150,9 +179,91 @@ class ConfigurationTests(unittest.TestCase):
 
 # ---- 2. política viva y hallazgo de los candidatos ---------------------------------------------------------------------------------------------------
 
+class P132ChemicalCaptureTests(GateCase):
+    """P1-32 has a read-only, bobbin-scoped recipe catalog and effective grants."""
+
+    async def test_consumption_is_unique_per_machine_product_and_shift_across_bobbins(self):
+        """Two bobbins of the same OT/shift must not multiply one shift consumption."""
+        from app.quality import chemical_catalog
+        from app.p111_recipe_policy import recipe_codes
+        bobbin = await self.bobbin("MP1")
+        first_id = bobbin["id"]
+        product = chemical_catalog._historical_product_code(self.connection, first_id, "MP1")
+        if product not in recipe_codes():
+            self.skipTest("Synthetic product does not have a reference recipe")
+        assignment = self.connection.execute(
+            """SELECT origin.assignment_id FROM vinto_txn.bobbin b
+               JOIN vinto_txn.capture origin ON origin.id=b.source_capture_id
+               WHERE b.id=%s""", (first_id,),
+        ).fetchone()[0]
+        second_response = await self.post(self.payload({"id": str(assignment)}))
+        self.assertEqual(second_response.status, 201, second_response.text)
+        second_id = second_response.json()["bobbin"]["id"]
+        self.grant("MP1", "VINTO-P1-32")
+        cookie = await self.cookie("CALIDAD")
+        for bid in (first_id, second_id):
+            catalog = await call("GET", f"/api/quality/chemicals?machine_code=MP1&bobbin_id={bid}", cookie=cookie)
+            self.assertEqual(catalog.status, 200, catalog.text)
+        item = catalog.json()["items"][0]
+        def values():
+            return {"_groups": {"quimicos": [{
+                "quimico_id": item["id"], "codigo_de_insumo": item["code"],
+                "insumo_quimico": item["name"], "unidad_medida": item["unit"],
+                "consumo_turno_um": "1.000",
+            }]}}
+        first = {**self.body(form="VINTO-P1-32", values=values()),"assignment_id":str(assignment)}
+        endpoint="/api/quality/chemicals/machines/MP1/captures"
+        response=await call("POST",endpoint,json_body=first,cookie=cookie)
+        self.assertEqual(response.status,201,response.text)
+        duplicate=await call("POST",endpoint,json_body={**first,"capture_id":str(uuid4())},cookie=cookie)
+        self.assertEqual(duplicate.status,409,duplicate.text)
+        old=await self.submit(second_id,self.body(form="VINTO-P1-32",values=values()),cookie=cookie)
+        self.assertEqual(old[1].status,422,old[1].text)
+        replay=await call("POST",endpoint,json_body=first,cookie=cookie)
+        self.assertEqual(replay.status,200,replay.text)
+        self.assertTrue(replay.json()["already_submitted"])
+
+    async def test_catalog_requires_grant_and_rejects_manual_creation(self):
+        bobbin = await self.bobbin("MP1")
+        bid = bobbin["id"]
+        cookie = await self.cookie("CALIDAD")
+        catalog = f"/api/quality/chemicals?machine_code=MP1&bobbin_id={bid}"
+        from app.quality import chemical_catalog
+
+        with mode("off"):
+            denied = await call("GET", catalog, cookie=cookie)
+            self.assertEqual(denied.status, 403, denied.text)
+            self.grant("MP1", "VINTO-P1-32")
+            # Contract must remain read-only even with a valid grant.
+            not_allowed = await call("POST", "/api/quality/chemicals", cookie=cookie,
+                                     json_body={"machine_code": "MP1", "code": "QA-P132-001", "name": "No permitido"})
+            self.assertEqual(not_allowed.status, 405, not_allowed.text)
+            self.assertIsNone(self.connection.execute(
+                "SELECT id FROM vinto_master.article WHERE code='QA-P132-001'").fetchone())
+            # A real product without an installed recipe fails closed with 409.
+            product = chemical_catalog._historical_product_code(self.connection, bid, "MP1")
+            from app.p111_recipe_policy import recipe_codes
+            result = await call("GET", catalog, cookie=cookie)
+            if product not in recipe_codes():
+                self.assertEqual(result.status, 409, result.text)
+            elif result.status == 200:
+                listed = result.json()["items"]
+                self.assertTrue(listed)
+                allowed = recipe_codes()[product]
+                self.assertTrue(all(row["code"] in allowed and row["unit"] for row in listed))
+            else:
+                # A partially imported master must be a controlled 409, never a global fallback.
+                self.assertEqual(result.status, 409, result.text)
+            # Missing scoped identity must not be interpreted as an unrestricted query.
+            invalid = await call("GET", "/api/quality/chemicals?machine_code=MP1", cookie=cookie)
+            self.assertEqual(invalid.status, 422, invalid.text)
+            self.revoke("MP1", "VINTO-P1-32")
+            self.assertEqual((await call("GET", catalog, cookie=cookie)).status, 403)
+
+
 class LivePolicyTests(unittest.TestCase):
     def test_the_engine_policy_is_exactly_the_live_service_policy(self):
-        self.assertEqual(policy_for(OP).admitted(), frozenset(quality._allowed_codes()))
+        self.assertEqual(policy_for(OP).admitted(), frozenset(quality._allowed_codes()) - {"VINTO-P1-32"})
         self.assertEqual(policy_for(OP).permission, "quality.capture")
 
     def test_finding_the_four_candidates_are_enabled_in_the_code_today(self):
@@ -163,7 +274,7 @@ class LivePolicyTests(unittest.TestCase):
     def test_the_engine_follows_the_constants_without_enabling_or_disabling_anything(self):
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset()):
             self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120}))
-            self.assertEqual(quality._allowed_codes(), [P119, P120])
+            self.assertEqual(quality._allowed_codes(), [P119, P120, "VINTO-P1-32"])
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({P128})):
             self.assertEqual(policy_for(OP).admitted(), frozenset({P119, P120, P128}))
         with patch.object(quality, "ENABLED_BOBBIN_CANDIDATE_FORM_CODES", frozenset({"VINTO-P1-99"})):  # un código no candidato no se cuela

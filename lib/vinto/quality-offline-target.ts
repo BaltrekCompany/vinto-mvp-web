@@ -21,7 +21,7 @@ export function resolveQualityOfflineTarget(
   const machineCode = context.machineCode?.trim();
   if (!machineCode) return null;
 
-  if (Object.prototype.hasOwnProperty.call(QUALITY_SCREEN_BY_FORM, formCode)) {
+  if (formCode === "VINTO-P1-32" || Object.prototype.hasOwnProperty.call(QUALITY_SCREEN_BY_FORM, formCode)) {
     // Machine controls must not silently inherit a bobbin context.
     if (context.bobbinId) return null;
     return { formCode, kind: "machine", machineCode };

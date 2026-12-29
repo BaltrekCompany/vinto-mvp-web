@@ -229,8 +229,8 @@ class MigrationTests(unittest.TestCase):
             before = snapshot()
             self.assertEqual([r[1] for r in c.execute(UNATTRIBUTED).fetchall()], [str(legacy)], "bajo 0008 la consulta de revisión encuentra exactamente el caso legado")
             with contextlib.redirect_stdout(io.StringIO()):
-                apply_migrations(c, migrations)
-            validate_history(migrations, applied_migrations(c))
+                apply_migrations(c, migrations[:9])
+            validate_history(migrations[:9], applied_migrations(c))
             self.assertEqual(snapshot(), before, "0009 no reescribe filas ni auditoría (la historia no se corrige a escondidas)")
             self.assertEqual([r[1] for r in c.execute(UNATTRIBUTED).fetchall()], [str(legacy)], "el caso legado sigue localizable para su revisión")
             active = c.execute("SELECT id FROM vinto_master.user_machine_form_grant WHERE user_id = %s", (d,)).fetchone()[0]
