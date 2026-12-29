@@ -126,6 +126,33 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
             JOIN vinto_config.form_version fv ON fv.form_id=f.id WHERE f.code IN ('VINTO-P1-11','VINTO-P1-13')
             ORDER BY f.code,fv.version_number""").fetchall()
 
+    async def assert_version_review(self, body):
+        """An old signed package remains reviewable, never a production capture."""
+        def counts():
+            return tuple(self.c.execute("SELECT count(*) FROM vinto_txn."+table).fetchone()[0]
+                         for table in ("capture", "capture_detail", "capture_group_row", "production_pallet"))
+
+        before=counts()
+        capture_id=body["capture_id"]
+        path=f"{PATH}/{capture_id}"
+        expected={"capture_id":capture_id,"payload_sha256":body["payload_sha256"],
+                  "outcome":"review","reason":"form_version_changed","operational_registered":False}
+        for _ in range(2):
+            review=await self.submit(body)
+            self.assertEqual(review.status,202,review.text)
+            self.assertEqual({key:review.json()[key] for key in expected},expected)
+            self.assertTrue(review.json()["technical_acceptance"])
+            receipt=await call("GET",path,cookie=await self.cookie("OPERACION"))
+            self.assertEqual(receipt.status,200,receipt.text)
+            self.assertTrue(receipt.json()["found"])
+            self.assertEqual({key:receipt.json()[key] for key in expected},expected)
+            self.assertEqual(self.c.execute(
+                "SELECT request_payload,payload_sha256,form_version,reason FROM vinto_txn.offline_conversion_review WHERE capture_id=%s",
+                (capture_id,)).fetchall(),[(body["values"],body["payload_sha256"],body["form_version"],"form_version_changed")])
+            self.assertEqual(counts(),before)
+        self.assertEqual((await call("GET",path)).status,401)
+        self.assertEqual(self.c.execute("SELECT count(*) FROM vinto_txn.capture WHERE id=%s",(capture_id,)).fetchone()[0],0)
+
     async def test_both_forms_and_safe_offline_cut(self):
         old_versions=self.versions()
         napkins=await self.assignment("OMET_II","11203")
@@ -145,12 +172,7 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(again.status,200,again.text)
         self.assertEqual(again.json()["outcome"],"duplicate")
         pending=self.body(napkins,P113,"OMET_II",device,old_prep,old_values)
-        review=await self.submit(pending)
-        self.assertEqual(review.status,202,review.text)
-        self.assertEqual(review.json()["reason"],"form_version_changed")
-        self.assertEqual((await self.submit(pending)).status,202)
-        self.assertEqual(self.c.execute("SELECT count(*) FROM vinto_txn.capture WHERE id=%s",(pending["capture_id"],)).fetchone()[0],0)
-        self.assertEqual(self.c.execute("SELECT request_payload FROM vinto_txn.offline_conversion_review WHERE capture_id=%s",(pending["capture_id"],)).fetchone()[0],old_values)
+        await self.assert_version_review(pending)
         # P113 new signed references with pallet, no KG relabel.
         fresh=await self.prepared(napkins,P113,str(uuid4()))
         self.assertEqual(fresh["referencePackage"]["form_version"],5)
@@ -309,9 +331,7 @@ class V5ProductionCut(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([v for v in self.versions() if v[1]<6],v5_versions)
         self.assertEqual([v[:2] for v in self.versions() if v[1]==6],[(P113,6)])
         old_pending=self.body(napkins,P113,"OMET_II",v5["device_key"],fresh,values)
-        review=await self.submit(old_pending)
-        self.assertEqual(review.status,202,review.text)
-        self.assertEqual(review.json()["reason"],"form_version_changed")
+        await self.assert_version_review(old_pending)
         new_device=str(uuid4())
         v6_prep=await self.prepared(napkins,P113,new_device)
         self.assertEqual(v6_prep["referencePackage"]["form_version"],6)
