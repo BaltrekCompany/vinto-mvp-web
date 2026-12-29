@@ -5,6 +5,7 @@ copy with dry run disabled. No production paths, credentials, DB or services.
 Run on Linux with nginx 1.17.6+ and Python 3.
 """
 from contextlib import contextmanager
+import json
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -79,6 +80,12 @@ def isolated_proxy(enforce):
         (root / "http.inc").write_text(
             (SNIPPETS / "sec-login01-http.inc").read_text()
         )
+        observe = (SNIPPETS / "sec-login01-observe.inc").read_text()
+        path = "/var/log/nginx/vinto-mvp-login-observe.log"
+        assert observe.count(path) == 1
+        (root / "observe.inc").write_text(
+            observe.replace(path, str(root / "login-observe.log"))
+        )
         api = (SNIPPETS / "sec-login01-api.inc").read_text()
         assert api.count("limit_req_dry_run on;") == 1, "default must observe"
         (root / "api.inc").write_text(
@@ -95,7 +102,7 @@ def isolated_proxy(enforce):
         config = f"""
 worker_processes 1;
 pid "{root}/nginx.pid";
-error_log "{root}/error.log" notice;
+error_log "{root}/error.log" error;
 events {{ worker_connections 128; }}
 http {{
     log_format limit_test '$host $request_method $uri $status $limit_req_status';
@@ -109,6 +116,9 @@ http {{
     server {{
         listen 127.0.0.1:{port};
         server_name vinto.test;
+        # Preserve the inherited general log explicitly at this level.
+        access_log "{root}/access.log" limit_test;
+        include "{root}/observe.inc";
         location /api/ {{
             include "{root}/api.inc";
             proxy_pass http://127.0.0.1:{backend};
@@ -180,9 +190,43 @@ class LoginRateLimitTests(unittest.TestCase):
         with isolated_proxy(enforce=False) as (port, root):
             for _ in range(40):
                 self.assertEqual(request(port, "POST", "/api/auth/login"), (401, None))
-            log = (root / "access.log").read_text()
-            self.assertIn("REJECTED_DRY_RUN", log)
-            self.assertNotIn(" 429 ", log)
+            # A query and forged forwarding header must not leak or change IP.
+            self.assertEqual(request(port, "POST", "/api/auth/login/?secret=private-query",
+                                     forwarded="198.51.100.91"), (401, None))
+            for method, path, code in [
+                ("GET", "/", 200),
+                ("GET", "/api/auth/me", 401),
+                ("GET", "/api/auth/login", 405),
+                ("OPTIONS", "/api/auth/login", 405),
+                ("POST", "/api/auth/logout", 204),
+                ("POST", "/api/offline/captures/sync", 200),
+                ("GET", "/api/reports", 200),
+            ]:
+                self.assertEqual(request(port, method, path), (code, None))
+            self.assertEqual(request(port, "POST", "/api/auth/login",
+                                     host="other.test"), (401, None))
+
+            general = (root / "access.log").read_text()
+            self.assertIn("REJECTED_DRY_RUN", general)
+            self.assertNotIn(" 429 ", general)
+            self.assertIn("vinto.test GET /api/reports 200", general)
+            self.assertIn("vinto.test POST /api/offline/captures/sync 200", general)
+            self.assertIn("other.test POST /api/auth/login 401", general)
+            observed = (root / "login-observe.log").read_text()
+            rows = [json.loads(line) for line in observed.splitlines()]
+            self.assertEqual(len(rows), 41)
+            self.assertTrue(all(set(row) == {"ip", "time", "epoch", "method", "uri", "status", "limit"}
+                                for row in rows))
+            self.assertTrue(all(row["ip"] == "127.0.0.1" and row["method"] == "POST"
+                                and row["status"] == "401"
+                                and row["uri"] in {"/api/auth/login", "/api/auth/login/"}
+                                for row in rows))
+            self.assertIn("PASSED", {row["limit"] for row in rows})
+            self.assertIn("REJECTED_DRY_RUN", {row["limit"] for row in rows})
+            self.assertNotIn("REJECTED", {row["limit"] for row in rows})
+            self.assertNotIn("private-query", observed)
+            self.assertNotIn("198.51.100.91", observed)
+            self.assertNotIn("limiting requests", (root / "error.log").read_text())
 
     def test_enforcement_is_only_login_and_uses_peer_not_headers(self):
         with isolated_proxy(enforce=True) as (port, root):
@@ -218,6 +262,10 @@ class LoginRateLimitTests(unittest.TestCase):
             self.assertEqual(request(port, "GET", "/api/health"),
                              (401, 'Basic realm="test"'))
             self.assertIn(" 429 REJECTED", (root / "access.log").read_text())
+            rows = [json.loads(line) for line in (root / "login-observe.log").read_text().splitlines()]
+            self.assertTrue(any(row["status"] == "429" and row["limit"] == "REJECTED" for row in rows))
+            self.assertTrue(any(row["ip"] == "127.0.0.2" and row["status"] == "401" for row in rows))
+            self.assertEqual(len(rows), 43)
 
 
 if __name__ == "__main__":
