@@ -1,0 +1,10 @@
+# OPS-02: disposable privilege-separated test environment.
+FROM ubuntu:24.04
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo passwd util-linux procps \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /etc/systemd/system
+WORKDIR /opt/ops-test/scripts
+COPY deploy.sh rollback.sh lib_common.sh ./
+COPY tests/test_activate_hardening.sh tests/test_activate_hardening.sh
+CMD ["bash", "/opt/ops-test/scripts/tests/test_activate_hardening.sh"]

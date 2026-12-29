@@ -10,6 +10,9 @@ on:
       - 'backend/tests/test_e2d2_b2ops_identity.py'
       - 'deploy/mvp/scripts/tests/test_d2_ops_gate.sh'
       - 'deploy/mvp/scripts/tests/test_healthcheck_fail_closed.sh'
+      - 'deploy/mvp/scripts/tests/test_activate_hardening.sh'
+      - 'deploy/mvp/scripts/tests/Dockerfile.activate-hardening'
+      - 'deploy/mvp/scripts/tests/README_activate_hardening.md'
       - 'docs/E2-D2-B2OPS-DESPLIEGUE-SEGURO.md'
       - 'deploy/mvp/nginx/sec-login01-*.inc'
       - 'deploy/mvp/scripts/tests/test_sec_login01_nginx.py'
@@ -46,6 +49,25 @@ jobs:
             deploy/mvp/scripts/rollback.sh \
             deploy/mvp/scripts/tests/test_d2_ops_gate.sh \
             deploy/mvp/scripts/tests/test_healthcheck_fail_closed.sh
+
+  activate-hardening:
+    name: OPS-02 activation and rollback (disposable container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate suite syntax
+        run: bash -n deploy/mvp/scripts/tests/test_activate_hardening.sh
+      - name: Build isolated fixture with real sudo
+        run: |
+          docker build --file deploy/mvp/scripts/tests/Dockerfile.activate-hardening \
+            --tag vinto-activate-hardening:ci deploy/mvp/scripts
+      - name: Run all activation and rollback cases without host mounts or network
+        run: |
+          docker run --rm --init --network none \
+            --env VINTO_ACTIVATE_TEST_CONTAINER=1 vinto-activate-hardening:ci
 
   postgres-gate:
     runs-on: ubuntu-24.04
