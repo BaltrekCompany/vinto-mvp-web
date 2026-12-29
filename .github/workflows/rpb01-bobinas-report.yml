@@ -34,6 +34,10 @@ on:
       - 'components/vinto/conversion-production-report.tsx'
       - 'lib/vinto/conversion-production-report*.ts'
       - 'scripts/rprod03b-conversion-report-ui.test.mjs'
+      - 'components/vinto/production-report-excel-button.tsx'
+      - 'lib/vinto/production-report-excel.ts'
+      - 'lib/vinto/tubetes-excel.ts'
+      - 'scripts/rprod05-production-excel.test.mjs'
   workflow_dispatch:
 
 permissions:
@@ -60,8 +64,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.18.0'
-      - name: Verify report is mounted, has date and machine only and exports PDF
-        run: node --test scripts/rpb01-bobinas-report-ui.test.mjs scripts/rprod02-rewinding-report-ui.test.mjs scripts/rprod03a-conversion-v5.test.mjs scripts/rprod03b-conversion-report-ui.test.mjs
+      - name: Verify report filters, PDF and Excel exports
+        run: node --test scripts/rpb01-bobinas-report-ui.test.mjs scripts/rprod02-rewinding-report-ui.test.mjs scripts/rprod03a-conversion-v5.test.mjs scripts/rprod03b-conversion-report-ui.test.mjs scripts/rprod05-production-excel.test.mjs
 
   rprod02-pg17:
     name: RPROD-02 production report on isolated PG17

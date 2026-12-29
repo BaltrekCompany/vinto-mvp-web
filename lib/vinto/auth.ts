@@ -26,6 +26,7 @@ export type LoginResult =
     | { status: "ok"; user: AuthUser }
     | { status: "invalid" }
     | { status: "rejected" }
+    | { status: "rate_limited" }
     | { status: "unavailable" };
 
 export type AuthView = { status: "checking" } | SessionResult;
@@ -62,6 +63,7 @@ export function interpretLogin(status: number, payload: unknown): LoginResult {
     }
     if (status === 401) return { status: "invalid" };
     if (status === 422) return { status: "rejected" };
+    if (status === 429) return { status: "rate_limited" };
     return { status: "unavailable" };
 }
 
@@ -73,6 +75,7 @@ export function interpretLogout(status: number): { confirmed: boolean } {
 export const LOGIN_MESSAGES = {
     invalid: "Credenciales inválidas",
     rejected: "Solicitud inválida",
+    rate_limited: "Demasiados intentos de ingreso. Espera un momento y vuelve a intentarlo.",
     unavailable: "No se pudo conectar con el servidor",
 } as const;
 

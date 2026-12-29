@@ -21,7 +21,8 @@ test("date/machine search, PDF and safely discarded stale requests",()=>{
     assert.match(panel,/Pendiente de vinculación/);
     assert.match(panel,/Cantidad total UM/);
     assert.match(panel,/Total listo para Expertus · \{t.unit\}/);
-    assert.doesNotMatch(panel,/Descargar Excel|localStorage/);
+    assert.match(panel,/ProductionReportExcelButton/);
+    assert.doesNotMatch(panel,/localStorage/);
     assert.match(api,/\/api\/reports\/conversion-production\/pdf/);
     assert.equal(CONVERSION_REPORT_MACHINES.length,11);
     assert.ok(isConversionMachine("8002") && isConversionMachine("SINCRO_II") && !isConversionMachine("COPASA"));

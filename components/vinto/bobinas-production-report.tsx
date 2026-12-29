@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { ArrowLeft, Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ProductionReportExcelButton } from "@/components/vinto/production-report-excel-button";
 import { getBobinasProduction, downloadBobinasProduction } from "@/lib/vinto/bobinas-production-report-api";
 import type { BobinasMachine, BobinasProductionReport } from "@/lib/vinto/bobinas-production-report";
 import type { ApiFailure } from "@/lib/vinto/central-http";
@@ -142,7 +143,7 @@ export function BobinasProductionReportEntry({ onSessionLost }: { onSessionLost:
         {hasData && result.status === "ready" && selection && <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="font-semibold">Fecha: {dateLabel(selection.date)} · {selection.machine} · {result.data.shifts.length} turno(s) con registros</p>
-                <Button onClick={() => void download()} disabled={downloading}><Download className="h-4 w-4"/>{downloading ? "Generando…" : "Descargar PDF"}</Button>
+                <div className="flex flex-wrap items-start gap-2"><Button onClick={() => void download()} disabled={downloading}><Download className="h-4 w-4"/>{downloading ? "Generando…" : "Descargar PDF"}</Button><ProductionReportExcelButton kind="bobinas" report={result.data} disabled={downloading}/></div>
             </div>
             {result.data.shifts.map(shift => <section key={shift.shift_code} className="rounded-lg border bg-white p-3">
                 <h4 className="font-bold">Turno {shift.shift_name}</h4>

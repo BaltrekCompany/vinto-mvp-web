@@ -10,7 +10,15 @@ on:
       - 'backend/tests/test_e2d2_b2ops_identity.py'
       - 'deploy/mvp/scripts/tests/test_d2_ops_gate.sh'
       - 'deploy/mvp/scripts/tests/test_healthcheck_fail_closed.sh'
+      - 'deploy/mvp/scripts/tests/test_activate_hardening.sh'
+      - 'deploy/mvp/scripts/tests/Dockerfile.activate-hardening'
+      - 'deploy/mvp/scripts/tests/README_activate_hardening.md'
       - 'docs/E2-D2-B2OPS-DESPLIEGUE-SEGURO.md'
+      - 'deploy/mvp/nginx/sec-login01-*.inc'
+      - 'deploy/mvp/scripts/tests/test_sec_login01_nginx.py'
+      - 'lib/vinto/auth.ts'
+      - 'scripts/auth.test.mjs'
+      - 'docs/VINTO-SEC-LOGIN-01.md'
       - '.github/workflows/e2d2-b2ops-gate.yml'
   workflow_dispatch:
 
@@ -41,6 +49,25 @@ jobs:
             deploy/mvp/scripts/rollback.sh \
             deploy/mvp/scripts/tests/test_d2_ops_gate.sh \
             deploy/mvp/scripts/tests/test_healthcheck_fail_closed.sh
+
+  activate-hardening:
+    name: OPS-02 activation and rollback (disposable container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate suite syntax
+        run: bash -n deploy/mvp/scripts/tests/test_activate_hardening.sh
+      - name: Build isolated fixture with real sudo
+        run: |
+          docker build --file deploy/mvp/scripts/tests/Dockerfile.activate-hardening \
+            --tag vinto-activate-hardening:ci deploy/mvp/scripts
+      - name: Run all activation and rollback cases without host mounts or network
+        run: |
+          docker run --rm --init --network none \
+            --env VINTO_ACTIVATE_TEST_CONTAINER=1 vinto-activate-hardening:ci
 
   postgres-gate:
     runs-on: ubuntu-24.04
@@ -83,3 +110,33 @@ jobs:
           python -B -m unittest discover -s tests -p 'test_e2d2b2b_recovery_gate.py' -v
           python -B -m unittest discover -s tests -p 'test_e2d2b2a_receipt_safety.py' -v
           python -B -m unittest discover -s tests -p 'test_sector_scope.py' -v
+
+  sec-login01:
+    name: SEC-LOGIN-01 isolated Nginx and frontend authentication
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Nginx from runner distribution if missing
+        run: |
+          if ! command -v nginx >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends nginx
+          fi
+          nginx -v
+      - name: Real isolated Nginx behavior (observe and enforce)
+        run: python3 -B deploy/mvp/scripts/tests/test_sec_login01_nginx.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.18.0'
+      - name: Frontend auth contracts
+        run: node --test scripts/auth.test.mjs
+      - name: Install pinned frontend and validate
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec tsc --noEmit
+          pnpm lint
+          pnpm build
